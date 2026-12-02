@@ -22,5 +22,6 @@
   Referrer-Policy: no-referrer
   Cache-Control: no-store
 
-/assets/*
-  Cache-Control: public, max-age=31536000, immutable
+# No long cache on /assets/*: the host answers a path it has no file for with the app's page,
+# and an edge that cached that under a new build's script name would keep it as long as the
+# rule said. Each asset is revalidated by its ETag instead.
