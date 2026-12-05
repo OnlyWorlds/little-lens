@@ -31,6 +31,16 @@ describe('the file read', () => {
     expect(w.unreadable).toBe(2);
   });
 
+  it('a picked folder whose elements/ or spatial/ is in other capitals says what to rename, never an empty world', async () => {
+    for (const [from, to] of [['elements/', 'Elements/'], ['spatial/', 'SPATIAL/']]) {
+      const picked = parts.map((p) => ({ path: `Test world/${p.path.startsWith(from) ? to + p.path.slice(from.length) : p.path}`, bytes: async () => p.data }));
+      await expect(readWorldFolder(picked)).rejects.toThrow(`That folder holds ${to} where the folder format names ${from}, so Little Lens cannot open it: rename it ${from}`);
+    }
+    // world.json itself in other capitals: named, where it would otherwise read as no world at all.
+    const noWorld = parts.map((p) => ({ path: `Test world/${p.path === 'world.json' ? 'World.json' : p.path}`, bytes: async () => p.data }));
+    await expect(readWorldFolder(noWorld)).rejects.toThrow('That folder holds World.json where the folder format names world.json');
+  });
+
   it('reads the same files from a picked folder as the SDK reads a folder: the body names the type', async () => {
     const picked = parts.map((p) => ({ path: `Test world/${p.path}`, bytes: async () => p.data }));
     const w = await readWorldFolder(picked);

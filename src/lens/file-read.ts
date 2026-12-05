@@ -11,7 +11,7 @@
  * `.env`; the world's `api` block is dropped.
  */
 
-import { OwWorldFileError, readWorldFile } from '@onlyworlds/sdk';
+import { OwWorldFileError, misnamedFixedName, readWorldFile } from '@onlyworlds/sdk';
 import type { OwFolderReadReport } from '@onlyworlds/sdk/folder';
 import { isGraphType, type Element } from './graph';
 import type { WorldTime } from './time';
@@ -125,6 +125,16 @@ export function worldRootOf(paths: string[]): string {
   return picked + prefix;
 }
 
+/** A folder holding world.json, elements/ or spatial/ only in other capitals: the name it holds and the name to give it. */
+export function nameCaseLine(found: string, wanted: string): string {
+  return `That folder holds ${found} where the folder format names ${wanted}, so Little Lens cannot open it: rename it ${wanted}.`;
+}
+
+function nameCaseCheck(rel: string[]): void {
+  const mis = misnamedFixedName(rel);
+  if (mis) throw new Error(nameCaseLine(mis.found, mis.wanted));
+}
+
 /**
  * What a folder's read opens: its world and the `.json` files under `elements/` and `spatial/`,
  * never a dot folder or file (`.env`, `.atlas/`), nor a file that could be no element (a picture,
@@ -136,7 +146,19 @@ function opensInFolder(rel: string): boolean {
 }
 
 export async function readWorldFolder(files: PickedFile[]): Promise<FileWorld> {
-  const root = worldRootOf(files.map((f) => f.path));
+  const paths = files.map((f) => f.path);
+  let root: string;
+  try {
+    root = worldRootOf(paths);
+  } catch (err) {
+    // No world.json found: one held in other capitals is said by name.
+    const picked = paths.length > 0 && paths.every((p) => p.includes('/')) ? paths[0].slice(0, paths[0].indexOf('/') + 1) : '';
+    nameCaseCheck(paths.filter((p) => p.startsWith(picked)).map((p) => p.slice(picked.length)));
+    throw err;
+  }
+  // elements/ or spatial/ in other capitals would open as a world with nothing in it (the SDK's
+  // misnamedFixedName, the rule its folder reader follows): said by name instead.
+  nameCaseCheck(paths.filter((p) => p.startsWith(root)).map((p) => p.slice(root.length)));
   const entries: Entry[] = [];
   for (const f of files) {
     if (!f.path.startsWith(root)) continue;
