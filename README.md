@@ -35,6 +35,6 @@ npm run check:standard   # the bundled small worlds against their release
 
 It uses [`@onlyworlds/sdk`](https://www.npmjs.com/package/@onlyworlds/sdk) for the schema, the world file reader and the marks, and [`d3-force`](https://github.com/d3/d3-force) for the layout.
 
-## License
+## License and contributions
 
-MIT
+MIT. Issues and pull requests are read and answered here. What we ask at the door, and what you can expect: the [code of conduct](https://github.com/OnlyWorlds/OnlyWorlds/blob/main/CODE_OF_CONDUCT.md).
