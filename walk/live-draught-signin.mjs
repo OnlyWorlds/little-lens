@@ -4,8 +4,9 @@
 // draught at 200 (the Event dated after) and at the world's top, copies it, and signs out. Every
 // element, key and token it makes is recorded by id and taken back at the end, a throw included;
 // credentials, keys and tokens are never printed. Claim the account in its room first.
-//   CREW_WALK_ACCOUNTS=<file> WORLD="<a world the account owns>" node walk/live-draught-signin.mjs [chromium|firefox] [--expect-old] [--phone]
-import fs from 'node:fs';
+//   CREW_WALK_B_LOGIN=… CREW_WALK_B_PASSWORD=… CREW_WALK_B_PIN=… WORLD="<a world the account owns>" node walk/live-draught-signin.mjs [chromium|firefox] [--expect-old] [--phone]
+// CREW_WALK_<X>_LOGIN (the account's name), _PASSWORD and _PIN come from the environment, X the account's letter
+// in upper case, set from outside the repository (the team's walk-accounts runner); never printed.
 import { chromium, firefox } from '@playwright/test';
 import { OwV2Client } from '@onlyworlds/sdk';
 
@@ -17,9 +18,17 @@ const LENS = process.env.LENS ?? 'https://little-lens.onlyworlds.com';
 const API = 'https://www.onlyworlds.com/api/v2';
 const WORLD = process.env.WORLD;
 if (!WORLD) throw new Error('WORLD names a world the account owns');
-const lines = fs.readFileSync(process.env.CREW_WALK_ACCOUNTS, 'utf8').split(/\r?\n/);
-const [, email, password] = lines.find((l) => l.startsWith('crew-walk-b ') && l.includes('@')).trim().split(/\s+/);
-const pin = (lines.find((l) => l.startsWith('crew-walk-b PIN ')) ?? '').trim().split(/\s+/)[2] ?? '';
+const LETTER = 'B';
+// The account, from the environment (set from outside the repository), never printed.
+const fromEnv = (k, need = true) => {
+  const name = `CREW_WALK_${LETTER}_${k}`;
+  if (process.env[name] || !need) return process.env[name] ?? '';
+  console.error(`set ${name}: the team's walk-accounts runner sets it, from outside the repository`);
+  process.exit(2);
+};
+const login = fromEnv('LOGIN');
+const password = fromEnv('PASSWORD');
+const pin = fromEnv('PIN', false);
 let failures = 0;
 const check = (ok, what) => {
   console.log(`[${tag}] ${ok ? 'ok  ' : 'FAIL'} ${what}`);
@@ -30,7 +39,7 @@ const status = async (url, headers) => (await fetch(url, { headers, signal: Abor
 // Each request makes its own limit; one signal made at the start would abort every later fetch.
 const limited = (ms) => (input, init = {}) => fetch(input, { ...init, signal: AbortSignal.timeout(ms) });
 
-const walk = await new OwV2Client({ client: 'little-lens-walk', fetch: limited(20000) }).signInWithPassword({ email, password, tokenName: 'little lens draught walk S514' });
+const walk = await new OwV2Client({ client: 'little-lens-walk', fetch: limited(20000) }).signInWithPassword({ ...(login.includes('@') ? { email: login } : { username: login }), password, tokenName: 'little lens draught walk S514' });
 const acct = async (method, path) => {
   const r = await fetch(`${API}${path}`, { method, headers: bearer(walk.token), signal: AbortSignal.timeout(20000) });
   return { status: r.status, body: r.status === 204 ? null : await r.json().catch(() => null) };
@@ -101,7 +110,7 @@ page.on('response', async (r) => {
 
 // 1. Signed in on the site, then Sign in with OnlyWorlds, resuming at her draught at 200.
 await page.goto('https://www.onlyworlds.com/accounts/login/');
-await page.fill('input[name="login"]', email);
+await page.fill('input[name="login"]', login);
 await page.fill('input[name="password"]', password);
 await Promise.all([page.waitForURL((u) => !u.pathname.startsWith('/accounts/login'), { timeout: 30000 }), page.locator('form button[type="submit"]').first().click()]);
 const at200 = `${LENS}/#/me/${made.worldId}/e/${ada.id}/draught?at=200`;
