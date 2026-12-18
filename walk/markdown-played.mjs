@@ -28,6 +28,8 @@ const description = [
   '| Gull | 3 |',
   '',
   '<script>window.__ran = 1</script> <b>raw</b> ![her face](https://evil.example/face.png)',
+  '',
+  'Also [](https://evil.example/rope).',
 ].join('\n');
 
 const enc = new TextEncoder();
@@ -74,6 +76,9 @@ const bram = read.links.find((l) => l[0] === 'Bram');
 check('a link to an element the file holds leads to its page here, its name in the title', !!bram && bram[1]?.endsWith(BRAM) && bram[2] === 'Bram Holt', JSON.stringify(read.links));
 check('a link to an element the file does not hold is its label as text', read.lis[1] === 'fears the other' && !read.links.some((l) => l[0] === 'the other'), JSON.stringify(read.lis));
 check('raw HTML stays text, and the picture is its alt text as a link', read.scripts === 0 && read.imgs === 0 && read.bold === 0 && read.text.includes('<script>') && read.links.some((l) => l[0] === 'her face'), JSON.stringify(read));
+// A web link with no words reads as its address (the SDK's rule since 4.264.0), never an empty link.
+const bare = read.links.find((l) => l[1] === 'https://evil.example/rope');
+check('a web link with no words reads as its address', !!bare && bare[0] === 'https://evil.example/rope', JSON.stringify(bare));
 check('the script never ran', (await page.evaluate(() => window.__ran)) === undefined);
 const bg = await page.locator('.frow', { hasText: 'Background' }).locator('dd').innerHTML();
 check('another text field is drawn too', bg.includes('<em>sea</em>'), bg);
