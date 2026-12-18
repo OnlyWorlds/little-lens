@@ -85,12 +85,22 @@ function fieldRows(g: WorldGraph, el: Element, hrefOf: (id: string) => string): 
   return rows;
 }
 
+/** A name around the ring at 14 px: its letters' width, and the gap between its dot and it. */
+const LETTER = 7.6, DOT_GAP = 12, NAME_MAX = 22;
+
+/** A ring name as drawn: at most NAME_MAX letters, and no more than fit between its dot and the drawing's edge. */
+export function ringName(name: string, x: number, left: boolean, width: number): string {
+  const room = Math.floor((left ? x - DOT_GAP : width - x - DOT_GAP) / LETTER);
+  const most = Math.max(1, Math.min(NAME_MAX, room));
+  return name.length > most ? `${name.slice(0, most - 1).trimEnd()}…` : name;
+}
+
 function radial(o: ElementViewOptions): SVGSVGElement {
   const { out, in: inn } = neighbourhood(o.graph, o.element.id);
   // Each neighbour once; one that both links and is linked is drawn solid.
   const outIds = new Set(out.map((e) => e.id));
   const ring = [...out, ...inn.filter((e) => !outIds.has(e.id))];
-  const W = 640, H = 560, cx = W / 2, cy = H / 2, R = 200;
+  const W = 700, H = 460, cx = W / 2, cy = H / 2, R = 200;
   const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'radial', role: 'img', 'aria-label': `What it links to: ${out.length}. What links to it: ${inn.length}.` });
   const angle = (i: number) => (i / Math.max(ring.length, 1)) * Math.PI * 2 - Math.PI / 2;
   // The most linked are named first, each only where its label clears the ones before it.
@@ -101,9 +111,9 @@ function radial(o: ElementViewOptions): SVGSVGElement {
     if (named.size >= NAMED_AROUND) break;
     const t = angle(i);
     const x = cx + Math.cos(t) * R, y = cy + Math.sin(t) * R;
-    const w = Math.min((e.name || 'Untitled').length, 22) * 7.6;
     const left = Math.cos(t) < -0.1;
-    const box: [number, number, number, number] = left ? [x - 12 - w, y - 10, x, y + 10] : [x, y - 10, x + 12 + w, y + 10];
+    const w = ringName(e.name || 'Untitled', x, left, W).length * LETTER;
+    const box: [number, number, number, number] = left ? [x - DOT_GAP - w, y - 10, x, y + 10] : [x, y - 10, x + DOT_GAP + w, y + 10];
     if (boxes.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
     boxes.push(box);
     named.add(e.id);
@@ -120,9 +130,8 @@ function radial(o: ElementViewOptions): SVGSVGElement {
     a.append(title, svg('circle', { cx: x, cy: y, r: 7, fill: inkOf(e.type) }));
     if (named.has(e.id)) {
       const left = Math.cos(t) < -0.1;
-      const label = svg('text', { x: x + (left ? -12 : 12), y: y + 4, 'text-anchor': left ? 'end' : 'start', class: 'r-label' });
-      const name = e.name || 'Untitled';
-      label.textContent = name.length > 22 ? `${name.slice(0, 21)}…` : name;
+      const label = svg('text', { x: x + (left ? -DOT_GAP : DOT_GAP), y: y + 4, 'text-anchor': left ? 'end' : 'start', class: 'r-label' });
+      label.textContent = ringName(e.name || 'Untitled', x, left, W);
       a.append(label);
     }
     s.append(a);
