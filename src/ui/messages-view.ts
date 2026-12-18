@@ -1,10 +1,11 @@
 /**
  * A world's messages: the conversations, newest first, and one conversation in its order. Every
  * line about a message is the messages reader's (the SDK's answers, worded); this file only lays
- * them out. Text goes in as text.
+ * them out. Text goes in as text; a message's body is drawn as Markdown (`markdown.ts`).
  */
 
 import { h } from './dom';
+import { drawnBlock, type DrawLinks } from './markdown';
 import { fromLine, isLapsed, isProposedMessage, isRoomLine, plainText, readParts, toParts, whenOf, type Line, type MessageReading, type Thread } from '../lens/messages';
 import type { Element } from '../lens/graph';
 
@@ -18,6 +19,11 @@ export interface MessagesProps {
   elementHref: (id: string) => string | null;
   /** The line saying what cannot be checked here, or null. */
   checkLine: string | null;
+}
+
+/** A body's element links: one the web shows is a link to its page; its name is not in this view. */
+function linksOf(p: MessagesProps): DrawLinks {
+  return { nameOf: (id) => (p.elementHref(id) === null ? null : ''), hrefOf: (id) => p.elementHref(id) };
 }
 
 function when(r: MessageReading, m: Element): string | null {
@@ -111,7 +117,7 @@ export function messagesThread(p: MessagesProps, t: Thread): HTMLElement {
         h('p', { class: 'mto' }, ...drawLine(toParts(r, m))),
         at ? h('p', { class: 'mwhen' }, at) : null,
         read ? h('p', { class: 'mread' }, ...drawLine(read)) : null,
-        plainText(m.story) ? h('p', { class: 'mbody', dir: 'auto' }, plainText(m.story)) : null,
+        plainText(m.story) ? drawnBlock(plainText(m.story), linksOf(p), 'mbody', 'auto') : null,
       ),
     );
   }

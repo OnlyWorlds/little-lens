@@ -15,11 +15,11 @@
     "@playwright/test": "^1.60.0",
     "@types/d3-force": "3.0.10",
     "typescript": "^5.2.2",
-    "vite": "^8.3.5",
+    "vite": "~8.3.8",
     "vitest": "^5.0.5"
   },
   "dependencies": {
-    "@onlyworlds/sdk": "4.212.1",
+    "@onlyworlds/sdk": "4.263.0",
     "d3-force": "3.0.0"
   }
 }

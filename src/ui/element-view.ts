@@ -7,6 +7,7 @@
 import { ELEMENT_SECTIONS, FIELD_SCHEMA, fieldLabel, type ElementType } from '@onlyworlds/sdk';
 import { idsIn, isKnownOfStub, neighbourhood, type Element, type WorldGraph } from '../lens/graph';
 import { h, svg, typeIcon, owMark, inkOf, singularWord } from './dom';
+import { drawnBlock, drawsField, type DrawLinks } from './markdown';
 
 export const NAMED_AROUND = 12;
 const PICTURE_HOST = 'media.onlyworlds.com';
@@ -50,6 +51,17 @@ function chip(g: WorldGraph, id: string, hrefOf: (id: string) => string): HTMLEl
   return a;
 }
 
+/** The view's elements for a drawn text's links: an id this graph holds is a link to its page here. */
+function linksOf(g: WorldGraph, hrefOf: (id: string) => string): DrawLinks {
+  return {
+    nameOf: (id) => {
+      const t = g.byId.get(id);
+      return t ? t.name || 'Untitled' : null;
+    },
+    hrefOf,
+  };
+}
+
 function fieldRows(g: WorldGraph, el: Element, hrefOf: (id: string) => string): HTMLElement[] {
   const schema = FIELD_SCHEMA[el.type] as Record<string, { type: string }>;
   const rows: HTMLElement[] = [];
@@ -64,7 +76,9 @@ function fieldRows(g: WorldGraph, el: Element, hrefOf: (id: string) => string): 
       } else {
         const t = textOf(el[f]);
         if (t === null) continue;
-        rows.push(h('div', { class: 'frow' }, h('dt', {}, fieldLabel(f)), h('dd', {}, t)));
+        const value = el[f];
+        const drawn = typeof value === 'string' && drawsField(el.type, f) ? drawnBlock(value, linksOf(g, hrefOf), 'fval') : null;
+        rows.push(h('div', { class: 'frow' }, h('dt', {}, fieldLabel(f)), h('dd', {}, drawn ?? t)));
       }
     }
   }
@@ -128,7 +142,11 @@ export function elementView(o: ElementViewOptions): HTMLElement {
     h('h1', { class: 'ename' }, owMark(30, 'OnlyWorlds'), h('span', {}, el.name || 'Untitled')),
     picture(el.image_url, o.pictures),
     isKnownOfStub(el) ? h('p', { class: 'note' }, 'Known of: only part of this element is known here. Its other fields are unknown, not empty.') : null,
-    textOf(el.description) ? h('p', { class: 'edesc' }, String(el.description)) : null,
+    textOf(el.description)
+      ? typeof el.description === 'string' && drawsField(el.type, 'description')
+        ? drawnBlock(el.description, linksOf(o.graph, o.hrefOf), 'edesc')
+        : h('p', { class: 'edesc' }, String(el.description))
+      : null,
     h('dl', { class: 'fields' }, h('div', { class: 'frow' }, h('dt', {}, 'Type'), h('dd', { class: 'kind' }, typeIcon(el.type, 14), h('span', {}, kind))), ...fieldRows(o.graph, el, o.hrefOf)),
     outside > 0 ? h('p', { class: 'note' }, `${outside} ${outside === 1 ? 'link goes' : 'links go'} to elements not shown here.`) : null,
     h('p', { class: 'note' }, 'Little Lens only reads. To change this element, open it in Atlas or Lantern.'),

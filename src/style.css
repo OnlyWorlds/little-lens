@@ -201,3 +201,22 @@ a.dn:hover{text-decoration:underline}
 .mfrom b{color:var(--text)}
 .mflag{font-size:13px;color:var(--accent)}
 .msg .mbody{margin-top:8px;white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext}
+
+/* A text field's Markdown, drawn (markdown.ts): a line break inside a block is kept, nothing between the blocks is */
+.md,.msg .md,.frow dd .md{white-space:normal;overflow-wrap:anywhere}
+.md>:first-child{margin-top:0}
+.md>:last-child{margin-bottom:0}
+.md p,.md li,.md td,.md th,.md h1,.md h2,.md h3,.md h4,.md h5,.md h6{white-space:pre-wrap}
+.md p,.md ul,.md ol,.md blockquote,.md table,.md pre,.md hr{margin:0 0 10px}
+.md h1,.md h2,.md h3,.md h4,.md h5,.md h6{margin:14px 0 6px;font-size:16px;line-height:1.3;color:var(--text)}
+.md h1{font-size:19px}
+.md h2{font-size:17px}
+.md ul,.md ol{padding-left:22px}
+.md blockquote{padding-left:12px;border-left:3px solid var(--line);color:var(--muted)}
+.md code{font:13px/1.4 ui-monospace,Consolas,monospace;background:var(--surf2);border-radius:4px;padding:1px 4px}
+.md pre{white-space:pre;overflow-x:auto;background:var(--surf2);border-radius:6px;padding:8px 10px}
+.md pre code{padding:0;background:none}
+.md hr{border:0;border-top:1px solid var(--line)}
+.md table{border-collapse:collapse;display:block;overflow-x:auto;max-width:100%}
+.md th,.md td{border:1px solid var(--line);padding:3px 8px;text-align:left;vertical-align:top}
+.md .mdlink{color:var(--accent);text-decoration-style:dotted}

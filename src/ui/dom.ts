@@ -1,4 +1,7 @@
-/** A small element builder. Text goes in as text, never as markup: every name and description is a stranger's. */
+/**
+ * A small element builder. Text goes in as text, never as markup: every name and description is a stranger's. The one
+ * exception is a text field's Markdown, drawn by the SDK's renderer in `markdown.ts`.
+ */
 
 import { ELEMENT_ICONS, groupOf, getElementLabel, type ElementType, type ElementGroup } from '@onlyworlds/sdk';
 import { TYPE_ICON_PATHS } from './type-icons';
