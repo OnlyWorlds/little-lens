@@ -1,15 +1,15 @@
 // Coming nearer on the web: the wheel, a drag, the buttons, the keyboard and two fingers, on a small world from a file.
-//   node walk/zoom-played.mjs [base] [chromium|firefox]
+//   node walk/zoom-played.mjs [base] [chromium|firefox|webkit]
 // Nothing leaves for another host. Touch is played in Chromium alone (the one engine that takes raw touches here).
-import { chromium, firefox } from '@playwright/test';
+import { chromium, firefox, webkit } from '@playwright/test';
 import { writeWorldFile } from '@onlyworlds/sdk';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const base = process.argv[2] ?? 'http://localhost:5173';
-const which = process.argv[3] === 'firefox' ? 'firefox' : 'chromium';
-const engine = which === 'firefox' ? firefox : chromium;
+const which = ['firefox', 'webkit'].includes(process.argv[3]) ? process.argv[3] : 'chromium';
+const engine = { chromium, firefox, webkit }[which];
 const W = '77777777-7777-7777-8777-777777777779';
 const COUNT = 120;
 const id = (n) => `00000000-0000-7000-8000-${String(n).padStart(12, '0')}`;

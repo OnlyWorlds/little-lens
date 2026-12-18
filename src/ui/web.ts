@@ -69,8 +69,12 @@ export function mountWeb(host: HTMLElement, opts: WebOptions): WebHandle {
   const tip = document.createElement('div');
   tip.className = 'webtip';
   tip.hidden = true;
+  // Safari does not focus a button a mouse presses: taken here, so the arrow keys move the web in every browser.
   const button = (text: string, label: string, act: () => void) =>
-    h('button', { type: 'button', class: 'webzoom', 'aria-label': label, onclick: act }, text);
+    h('button', {
+      type: 'button', class: 'webzoom', 'aria-label': label,
+      onclick: (ev: Event) => { (ev.currentTarget as HTMLElement).focus({ preventScroll: true }); act(); },
+    }, text);
   const inBtn = button('+', 'Zoom in', () => step(1.6));
   const outBtn = button('−', 'Zoom out', () => step(1 / 1.6));
   const fitBtn = button('Fit', 'Fit the whole web', () => move(WHOLE));
