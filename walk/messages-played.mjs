@@ -1,7 +1,7 @@
 // The messages played walk: a served build against played worlds (every request to www answered here,
 // none reaching the real server), with real clicks and keys. Messages, and the small worlds from the
 // OnlyWorlds standard.
-//   node walk/messages-played.mjs [base] [chromium|firefox]
+//   node walk/messages-played.mjs [base] [chromium|firefox|webkit]
 // Cases (desk 1366x900 unless said):
 //   1 the small worlds: the way in, the list of 16, The Post (its tab, its head, the hidden message
 //     shown nowhere, the proved sender, the mismatch, the read lines, a reload, the hidden address),
@@ -14,7 +14,7 @@
 //     shown, no "To everyone"; and a public world with no messages (no tab, its address closed)
 //   4 a phone (390): no sideways scroll, each conversation row at least 44 px tall
 // A case that cannot finish (a missing way in, a missing page) fails by name and the walk goes on.
-import { chromium, firefox } from '@playwright/test';
+import { chromium, firefox, webkit } from '@playwright/test';
 import { ELEMENT_TYPES, writeWorldFile } from '@onlyworlds/sdk';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -22,8 +22,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const base = process.argv[2] ?? 'http://localhost:5173';
-const which = process.argv[3] === 'firefox' ? 'firefox' : 'chromium';
-const engine = which === 'firefox' ? firefox : chromium;
+const which = ['firefox', 'webkit'].includes(process.argv[3]) ? process.argv[3] : 'chromium';
+const engine = { chromium, firefox, webkit }[which];
 const baseOrigin = new URL(base).origin;
 const shot = (name) => fileURLToPath(new URL(`./out-messages-played-${which}-${name}.png`, import.meta.url));
 

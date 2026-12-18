@@ -1,16 +1,16 @@
 // A text field's Markdown, drawn: a world file whose Character's description holds the standard's set, a link to an
 // element the file holds, one to an element it does not, raw HTML and a picture. Read on the element's page.
-//   node walk/markdown-played.mjs [base] [chromium|firefox]
+//   node walk/markdown-played.mjs [base] [chromium|firefox|webkit]
 // Every request is counted: a picture is never fetched, and nothing leaves for another host.
-import { chromium, firefox } from '@playwright/test';
+import { chromium, firefox, webkit } from '@playwright/test';
 import { writeWorldFile } from '@onlyworlds/sdk';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const base = process.argv[2] ?? 'http://localhost:5173';
-const which = process.argv[3] === 'firefox' ? 'firefox' : 'chromium';
-const engine = which === 'firefox' ? firefox : chromium;
+const which = ['firefox', 'webkit'].includes(process.argv[3]) ? process.argv[3] : 'chromium';
+const engine = { chromium, firefox, webkit }[which];
 const W = '77777777-7777-7777-8777-777777777777';
 const id = (n) => `00000000-0000-7000-8000-${String(n).padStart(12, '0')}`;
 const ADA = id(1), BRAM = id(2), CATO = id(3), GONE = id(98);

@@ -1,19 +1,21 @@
 // The played walk: a served build against a played OnlyWorlds (every request to www answered here,
 // none reaching the real server), at a desk and at 390.
-//   node walk/played.mjs [base] [chromium|firefox]
+//   node walk/played.mjs [base] [chromium|firefox|webkit]
 // Cases: a public world (web, list, kind filter, search, element, a link to a left-out element),
 // a private world and a malformed address (one closed door, word for word, no request for the
 // malformed one), a 429, a world file and a world folder holding a hidden, a proposed and a room
 // element (left out and counted), a reload on #/file, and a broken file.
-import { chromium, firefox } from '@playwright/test';
+import { chromium, firefox, webkit } from '@playwright/test';
 import { writeWorldFile } from '@onlyworlds/sdk';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const base = process.argv[2] ?? 'http://localhost:5173';
-const which = process.argv[3] === 'firefox' ? 'firefox' : 'chromium';
-const engine = which === 'firefox' ? firefox : chromium;
+const which = ['firefox', 'webkit'].includes(process.argv[3]) ? process.argv[3] : 'chromium';
+const engine = { chromium, firefox, webkit }[which];
+// Waited for by its words: WebKit answers a goto that changes only the hash before the page has drawn the new one.
+const WORLD_DOOR = 'main.closed h1:text-is("You cannot open this world")';
 const W = '11111111-1111-7111-8111-111111111111';
 const PRIVATE = '22222222-2222-7222-8222-222222222222';
 const SLOW = '33333333-3333-7333-8333-333333333333';
@@ -145,15 +147,16 @@ for (const [label, viewport] of [['desk', { width: 1440, height: 900 }], ['390',
   check(`${label} no reread on element moves`, ow.length === 4, ow.join(' '));
   // A link to an element this world does not show.
   await page.goto(`${base}/#/w/${W}/e/${id(99)}`);
-  check(`${label} left-out element door`, (await page.textContent('main h1')) === 'You cannot open this element');
+  const elementDoor = await page.waitForSelector('main h1:text-is("You cannot open this element")').then(() => true, () => false);
+  check(`${label} left-out element door`, elementDoor, await page.textContent('main h1'));
 
   // The closed door: private, and malformed (no request).
   const before = ow.length;
   await page.goto(`${base}/#/w/${PRIVATE}`);
-  await page.waitForSelector('main.closed h1');
+  await page.waitForSelector(WORLD_DOOR);
   const privateText = await page.textContent('main.closed');
   await page.goto(`${base}/#/w/not-an-id`);
-  await page.waitForSelector('main.closed h1');
+  await page.waitForSelector(WORLD_DOOR);
   const malformedText = await page.textContent('main.closed');
   check(`${label} closed door word for word`, privateText === malformedText && privateText.startsWith('You cannot open this world'), `${privateText} / ${malformedText}`);
   check(`${label} malformed sends nothing`, ow.length === before + 1, ow.slice(before).join(' '));
@@ -168,7 +171,7 @@ for (const [label, viewport] of [['desk', { width: 1440, height: 900 }], ['390',
   await page.waitForSelector('main.closed button');
   check(`${label} busy`, (await page.textContent('main.closed p')) === 'OnlyWorlds is asking Little Lens to slow down. Try again in 9 seconds.', await page.textContent('main.closed p'));
   await page.goto(`${base}/#/w/${SHUT}`);
-  await page.waitForSelector('main.closed h1');
+  await page.waitForSelector(WORLD_DOOR);
   check(`${label} shut door looks closed`, (await page.textContent('main.closed')) === privateText);
 
   // The way in from another tool: #/open/<world>[/element/<id>], replaced by the world's own address.
@@ -202,7 +205,7 @@ for (const [label, viewport] of [['desk', { width: 1440, height: 900 }], ['390',
   check(`${label} open door: a 403 from the edge stays on the door, never the sign-in ask`, new URL(page.url()).hash === `#/open/${EDGE}` && (await page.textContent('main.closed p')) === 'OnlyWorlds answered with an error. Try again in a moment.', `${page.url()} ${await page.textContent('main.closed p')}`);
   const beforeOpen = ow.length;
   await page.goto(`${base}/#/open/not-an-id`);
-  await page.waitForSelector('main.closed h1');
+  await page.waitForSelector(WORLD_DOOR);
   check(`${label} open door: a malformed id is the closed door, no request`, (await page.textContent('main.closed')) === privateText && ow.length === beforeOpen, `${ow.slice(beforeOpen).join(' ')}`);
 
   // A world file: the marks left out and counted.

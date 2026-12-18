@@ -1,10 +1,10 @@
 // The names around an element's ring stay inside the drawing: every label's box against the svg's own width, on
 // three well-linked elements of the public world Sikelia, signed out. Nothing is written anywhere.
-//   node walk/ring-names.mjs [base] [chromium|firefox]     (OUT=<png> keeps a picture of the first)
-import { chromium, firefox } from '@playwright/test';
+//   node walk/ring-names.mjs [base] [chromium|firefox|webkit]     (OUT=<png> keeps a picture of the first)
+import { chromium, firefox, webkit } from '@playwright/test';
 
 const base = process.argv[2] ?? 'http://localhost:5173';
-const which = process.argv[3] === 'firefox' ? 'firefox' : 'chromium';
+const which = ['firefox', 'webkit'].includes(process.argv[3]) ? process.argv[3] : 'chromium';
 const SIKELIA = '49501a68-179b-4a3c-8eaf-7f46f73d5fd2';
 const ELEMENTS = { Gelon: 'c5db7456-030a-4642-84b8-aae8138320b0', Hippocrates: 'e77833d2-4549-48f2-8e7c-1845f2b83f83', Syrakousai: 'd4eec7b8-5dca-4da5-8b66-eea612c268c8' };
 let failures = 0;
@@ -12,7 +12,7 @@ const watchdog = setTimeout(() => {
   console.error('ring-names: watchdog, 90 s');
   process.exit(2);
 }, 90_000);
-const browser = await (which === 'firefox' ? firefox : chromium).launch();
+const browser = await ({ chromium, firefox, webkit }[which]).launch();
 const page = await browser.newPage({ viewport: { width: 1100, height: 760 } });
 await page.goto(`${base}/#/open/${SIKELIA}/element/${ELEMENTS.Gelon}`);
 for (const [name, id] of Object.entries(ELEMENTS)) {

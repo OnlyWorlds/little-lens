@@ -1,17 +1,17 @@
 // The time view at scale: a played world of 5,000 dated events, the strip drawn and a drag across
 // it, every long task over 50 ms recorded from before the view opens.
-//   node walk/time-scale.mjs [base] [chromium|firefox]
+//   node walk/time-scale.mjs [base] [chromium|firefox|webkit]
 // Chromium reports long tasks; Firefox has no longtask entry, so there the drag's slowest frame is read.
-import { chromium, firefox } from '@playwright/test';
+import { chromium, firefox, webkit } from '@playwright/test';
 
 const base = process.argv[2] ?? 'http://localhost:5173';
-const which = process.argv[3] === 'firefox' ? 'firefox' : 'chromium';
+const which = ['firefox', 'webkit'].includes(process.argv[3]) ? process.argv[3] : 'chromium';
 const W = '66666666-6666-7666-8666-666666666666';
 const N = 5000;
 const id = (n) => `00000000-0000-7000-8000-${String(n).padStart(12, '0')}`;
 const events = Array.from({ length: N }, (_, i) => ({ id: id(i + 1), name: `Event ${i + 1}`, start_date: (i * 7919) % 20000 - 10000 }));
 
-const browser = await (which === 'firefox' ? firefox : chromium).launch();
+const browser = await ({ chromium, firefox, webkit }[which]).launch();
 const watchdog = setTimeout(() => process.exit(2), 120_000);
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 await page.route('https://www.onlyworlds.com/**', (route) => {

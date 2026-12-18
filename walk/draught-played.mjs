@@ -1,7 +1,7 @@
 // The draught page's played walk: a served build against a played OnlyWorlds (every request to www
 // answered here, none reaching the real server), to reach what a live walk cannot: races, failures,
 // the clipboard refused, and request counts. A real mouse and keyboard, at a desk and at 390.
-//   node walk/draught-played.mjs [base] [chromium|firefox]
+//   node walk/draught-played.mjs [base] [chromium|firefox|webkit]
 // The played context route FENCES like keel: in each section a row stays only when its date (the
 // lens profile's table, written out here on purpose) is null or <= as_of; it echoes as_of, now,
 // policy.components (no `roster`, keel drops it for the public reader) and cut.
@@ -11,7 +11,7 @@
 // entry · 5 races (a slow answer overtaken, both ways) · 6 Back and Forward in place, cached · 7 429
 // with Retry-After, a 429 on the whole read, 404, 410 · 8 copy: the clipboard, and refused · 9 a cut
 // · 10 no sideways scroll at 360 and 390 · 11 the requests of a cold open.
-import { chromium, firefox } from '@playwright/test';
+import { chromium, firefox, webkit } from '@playwright/test';
 import { draughtText, writeWorldFile } from '@onlyworlds/sdk';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -19,8 +19,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const base = process.argv[2] ?? 'http://localhost:5173';
-const which = process.argv[3] === 'firefox' ? 'firefox' : 'chromium';
-const engine = which === 'firefox' ? firefox : chromium;
+const which = ['firefox', 'webkit'].includes(process.argv[3]) ? process.argv[3] : 'chromium';
+const engine = { chromium, firefox, webkit }[which];
 const baseHost = new URL(base).hostname;
 const out = (name) => fileURLToPath(new URL(`./out-draught-played-${which}-${name}.png`, import.meta.url));
 

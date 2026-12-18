@@ -1,20 +1,20 @@
 // The time view's played walk: a served build against a played OnlyWorlds (every request to www
 // answered here), with a real mouse and keyboard, at a desk and at 390.
-//   node walk/time-played.mjs [base] [chromium|firefox]
+//   node walk/time-played.mjs [base] [chromium|firefox|webkit]
 // Cases: a dated world with a unit and a now (the range line, the order, the row words, the now);
 // a drag (one history entry, focus kept, the page not scrolled); keys (the next date, Home, End);
 // Back and Forward between moments, drawn in place; an address's moment and one outside the range;
 // a calendar world (dates in the calendar's words); a world with nothing dated; a world file whose
 // world.json holds time_current, with a hidden element and a stub.
-import { chromium, firefox } from '@playwright/test';
+import { chromium, firefox, webkit } from '@playwright/test';
 import { formatStep, readCalendarValue, writeWorldFile } from '@onlyworlds/sdk';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const base = process.argv[2] ?? 'http://localhost:5173';
-const which = process.argv[3] === 'firefox' ? 'firefox' : 'chromium';
-const engine = which === 'firefox' ? firefox : chromium;
+const which = ['firefox', 'webkit'].includes(process.argv[3]) ? process.argv[3] : 'chromium';
+const engine = { chromium, firefox, webkit }[which];
 const DATED = '11111111-1111-7111-8111-111111111111';
 const CAL_W = '22222222-2222-7222-8222-222222222222';
 const BARE = '33333333-3333-7333-8333-333333333333';
@@ -189,8 +189,10 @@ for (const [label, viewport] of [['desk', { width: 1440, height: 900 }], ['390',
   await page.waitForSelector('.strip');
   check(`${label} a malformed moment is none`, (await page.getAttribute('.strip', 'aria-valuenow')) === '300');
 
-  // A calendar world, no now.
+  // A calendar world, no now. (WebKit answers a goto that changes only the hash before the old world's strip has gone.)
+  const oldStrip = await page.$('.strip');
   await page.goto(`${base}/#/w/${CAL_W}/time`);
+  await page.waitForFunction((el) => !el.isConnected, oldStrip);
   await page.waitForSelector('.strip');
   const calWhen = await page.locator('.trow .twhen').allTextContents();
   check(`${label} calendar words`, calWhen.join('|') === `starts ${formatStep(cfg, 400)}|starts ${formatStep(cfg, 1000)}|starts ${formatStep(cfg, 1000)}`, calWhen.join('|'));

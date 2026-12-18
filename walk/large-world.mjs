@@ -1,16 +1,16 @@
 // A large world's web: 2,400 elements from a file. It is laid out in a worker while the page answers, kept when the
 // person comes back, drawn by the page itself where no worker runs, and its dots leave each other room.
-//   node walk/large-world.mjs [base] [chromium|firefox]
+//   node walk/large-world.mjs [base] [chromium|firefox|webkit]
 // Nothing leaves for another host. No check reads a clock: each asks what ran and what answered.
-import { chromium, firefox } from '@playwright/test';
+import { chromium, firefox, webkit } from '@playwright/test';
 import { writeWorldFile } from '@onlyworlds/sdk';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const base = process.argv[2] ?? 'http://localhost:5173';
-const which = process.argv[3] === 'firefox' ? 'firefox' : 'chromium';
-const engine = which === 'firefox' ? firefox : chromium;
+const which = ['firefox', 'webkit'].includes(process.argv[3]) ? process.argv[3] : 'chromium';
+const engine = { chromium, firefox, webkit }[which];
 const W = '77777777-7777-7777-8777-777777777778';
 const COUNT = 2400;
 const id = (n) => `00000000-0000-7000-8000-${String(n).padStart(12, '0')}`;
