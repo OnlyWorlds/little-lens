@@ -17,6 +17,7 @@ import { paceFor, readMembers, servesEveryMark } from './lens/members';
 import { clear, h, inkOf, owMark, pluralWord, typeIcon } from './ui/dom';
 import { afterPress, watchPresses } from './ui/press';
 import { mountWeb, type WebHandle } from './ui/web';
+import type { Camera } from './lens/camera';
 import type { Settled } from './lens/layout';
 import { mountTime, type TimeHandle } from './ui/time-view';
 import { readTime, type TimeReading, type WorldTime } from './lens/time';
@@ -63,6 +64,8 @@ interface Loaded {
   lens?: string | null;
   /** Where its large webs settled, by the lens and the moment it was read at: coming back draws at once. */
   settled?: Map<string, Settled>;
+  /** Where the person stood over each web, by the same key: back from an element, they stand there again. */
+  cameras?: Map<string, Camera>;
 }
 
 /** Packets kept per open world; the oldest goes first. */
@@ -622,6 +625,8 @@ function worldPage(l: Loaded, view: 'web' | 'list'): void {
         ? `Little Lens cannot read the lens ${through.name}${through.key ? ` (its ${through.key})` : ''}.`
         : null;
   const empty = lensLine !== null || g.nodes.length === 0;
+  const zooms = h('div', { class: 'webzooms', role: 'group', 'aria-label': 'Zoom' });
+  zooms.hidden = true;
   screen(
     top(l.name, l.sub),
     h(
@@ -633,7 +638,7 @@ function worldPage(l: Loaded, view: 'web' | 'list'): void {
       g.aids.length
         ? h('p', { class: 'aids' }, 'Read first: ', ...g.aids.flatMap((a, i) => [i ? ' · ' : '', h('a', { href: hrefOf(a.id) }, String(a.name || 'Untitled'))]))
         : null,
-      h('div', { class: 'meta' }, lens, lensLine ? null : tally, ...l.notes.map((n) => h('span', { class: 'leftout' }, n))),
+      h('div', { class: 'meta' }, lens, lensLine ? null : tally, ...l.notes.map((n) => h('span', { class: 'leftout' }, n)), zooms),
       lensLine ? h('p', { class: 'empty' }, lensLine) : empty ? h('p', { class: 'empty' }, 'Nothing to draw: this world has no elements Little Lens draws on its web.') : body,
     ),
   );
@@ -641,7 +646,8 @@ function worldPage(l: Loaded, view: 'web' | 'list'): void {
   if (empty) return;
   const webKey = `${l.lens ?? ''}@${l.lens ? JSON.stringify(l.time.now ?? null) : ''}`;
   const kept = (l.settled ??= new Map());
-  if (view === 'web') web = mountWeb(body, { graph: g, degree, lit, onOpen: (id) => (location.hash = hrefOf(id)), settled: kept.get(webKey), onSettled: (s) => kept.set(webKey, s) });
+  const cameras = (l.cameras ??= new Map());
+  if (view === 'web') web = mountWeb(body, { graph: g, degree, lit, onOpen: (id) => (location.hash = hrefOf(id)), zooms, settled: kept.get(webKey), onSettled: (s) => kept.set(webKey, s), camera: cameras.get(webKey), onCamera: (c) => cameras.set(webKey, c) });
   else drawList();
 }
 

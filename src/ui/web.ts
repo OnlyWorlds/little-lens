@@ -3,13 +3,20 @@
  * dot size by links, the most linked named where their labels do not collide. A filter (a kind,
  * a search) dims the rest in place; the layout never moves for it. A large world is laid out apart
  * from the page, a line saying how far along it is, and drawn smaller, so its dots do not cover it.
+ *
+ * The wheel, two fingers and the buttons come nearer and a drag moves (`camera.ts`): the dots grow to their
+ * own size and stand apart, and more of them are named. With the whole web in view the page keeps its own
+ * scroll: one finger, and the wheel turned away, still move the page.
  */
 
+import { nearest, panBy, toFrame, WHOLE, zoomAt, type Camera } from '../lens/camera';
 import type { WorldGraph } from '../lens/graph';
 import { fitted, IN_PLACE, layOut, settleApart, settleInput, type Placed, type Settled } from '../lens/layout';
 import { h, inkOf } from './dom';
 
 export const NAMED = 22;
+/** The most names drawn once a person has come nearer. */
+const NAMED_NEAR = 60;
 
 export interface WebOptions {
   graph: WorldGraph;
@@ -17,10 +24,16 @@ export interface WebOptions {
   /** Whether an element is lit; the rest are dimmed. */
   lit: (id: string) => boolean;
   onOpen: (id: string) => void;
+  /** Where the zoom buttons go: beside the web, never over it, since no dot under them could be reached. */
+  zooms: HTMLElement;
   /** Where this same web settled before, when the page kept it. */
   settled?: Settled;
   /** A large web has settled: the page keeps it, so coming back draws at once. */
   onSettled: (s: Settled) => void;
+  /** Where the person stood when they left this web, when the page kept it. */
+  camera?: Camera;
+  /** The person moved: the page keeps where they stand, so coming back from an element lands there. */
+  onCamera: (c: Camera) => void;
 }
 
 export interface WebHandle {
@@ -32,6 +45,16 @@ export interface WebHandle {
 const LEAST_SHARE = 0.4;
 /** A web of more links than this draws each fainter, so the lines stay lines. */
 const FAINT_FROM = 4000;
+/** The most links drawn in each frame of a move; the rest come back once it rests. */
+const MOVING_LINKS = 5000;
+/** How long after the last step of a move the web is at rest, in milliseconds. */
+const REST = 140;
+/** How fast the dots grow toward their own size as a person comes nearer: slower than the room between them. */
+const GROWTH = 0.35;
+/** A press that moves farther than this is a drag, and opens nothing. */
+const PRESS_SLACK = 4;
+/** After the wheel has brought the whole web back, how long its last turns are kept from scrolling the page. */
+const WHEEL_REST = 250;
 
 export function mountWeb(host: HTMLElement, opts: WebOptions): WebHandle {
   const canvas = document.createElement('canvas');
@@ -41,15 +64,19 @@ export function mountWeb(host: HTMLElement, opts: WebOptions): WebHandle {
   const tip = document.createElement('div');
   tip.className = 'webtip';
   tip.hidden = true;
+  const button = (text: string, label: string, act: () => void) =>
+    h('button', { type: 'button', class: 'webzoom', 'aria-label': label, onclick: act }, text);
+  const inBtn = button('+', 'Zoom in', () => step(1.6));
+  const outBtn = button('−', 'Zoom out', () => step(1 / 1.6));
+  const fitBtn = button('Fit', 'Fit the whole web', () => move(WHOLE));
+  const { zooms } = opts;
+  zooms.append(outBtn, inBtn, fitBtn);
+  zooms.hidden = true;
   host.append(canvas, tip);
 
-  const named = new Set(
-    [...opts.graph.nodes]
-      .filter((n) => (opts.degree.get(n.id) ?? 0) > 0)
-      .sort((a, b) => (opts.degree.get(b.id)! - opts.degree.get(a.id)!) || (a.id < b.id ? -1 : 1))
-      .slice(0, NAMED)
-      .map((n) => n.id),
-  );
+  // Most linked first: the whole web names the first of these, and a nearer view the first in view.
+  const order = [...opts.graph.nodes].sort((a, b) => (opts.degree.get(b.id) ?? 0) - (opts.degree.get(a.id) ?? 0) || (a.id < b.id ? -1 : 1));
+  const named = order.filter((n) => (opts.degree.get(n.id) ?? 0) > 0).slice(0, NAMED);
 
   let placed = new Map<string, Placed>();
   let size = { w: 0, h: 0 };
@@ -58,6 +85,8 @@ export function mountWeb(host: HTMLElement, opts: WebOptions): WebHandle {
   let stop: (() => void) | null = null;
   // The dots take the drawing's scale where a world is larger than its frame, and never grow past their own size.
   let share = 1;
+  let scale = 1;
+  let camera = opts.camera ?? WHOLE;
   const radiusOf = (deg: number) => (2.5 + Math.sqrt(deg) * 1.6) * share;
   let litNow = new Set<string>();
 
@@ -77,7 +106,8 @@ export function mountWeb(host: HTMLElement, opts: WebOptions): WebHandle {
     }
     const fit = settled ? fitted(settled, w, h) : layOut(opts.graph, opts.degree, w, h);
     placed = fit.placed;
-    share = Math.max(LEAST_SHARE, Math.min(1, fit.scale));
+    scale = fit.scale;
+    zooms.hidden = false;
     return true;
   }
 
@@ -93,39 +123,84 @@ export function mountWeb(host: HTMLElement, opts: WebOptions): WebHandle {
       settled = { ids: input.ids, at, loose };
       opts.onSettled(settled);
       size = { w: 0, h: 0 };
-      if (measure()) draw();
+      if (measure()) start();
     });
   }
 
-  function draw(): void {
+  /** The drawing has its places: what is lit is asked, and it is drawn. */
+  function start(): void {
+    light();
+    draw();
+  }
+
+  /** What the filter lights, asked once for each element: a search reads every name and description. */
+  function light(): void {
+    litNow = new Set(opts.graph.nodes.filter((n) => placed.has(n.id) && opts.lit(n.id)).map((n) => n.id));
+  }
+
+  const place = (p: Placed) => toFrame(camera, size, p.x, p.y);
+  const inView = (p: [number, number], slack: number) => p[0] >= -slack && p[0] <= size.w + slack && p[1] >= -slack && p[1] <= size.h + slack;
+
+  /** The next frame draws, once, however many steps came before it. */
+  let due = 0;
+  let rest = 0;
+  function move(to: Camera): void {
+    camera = to;
+    tip.hidden = true;
+    opts.onCamera(camera);
+    due ||= requestAnimationFrame(() => draw(true));
+    window.clearTimeout(rest);
+    rest = window.setTimeout(() => draw(), REST);
+  }
+
+  const most = () => nearest(scale);
+  const step = (factor: number) => move(zoomAt(camera, size, size.w / 2, size.h / 2, factor, most()));
+
+  /** A frame of a move draws a share of a large world's links, each stronger, so it keeps up with the hand. */
+  function draw(moving = false): void {
+    cancelAnimationFrame(due);
+    due = 0;
+    if (!moving) window.clearTimeout(rest);
+    share = Math.min(1, Math.max(LEAST_SHARE, Math.min(1, scale)) * Math.pow(camera.near, GROWTH));
+    const every = moving ? Math.ceil(opts.graph.edges.length / MOVING_LINKS) : 1;
+    const whole = camera.near === 1;
+    // One finger scrolls the page past the whole web, and moves the web once it is nearer.
+    canvas.style.touchAction = whole ? 'pan-x pan-y' : 'none';
+    // Said, never disabled: a button that went dead under the finger would drop the keyboard's place.
+    inBtn.setAttribute('aria-disabled', String(camera.near >= most()));
+    outBtn.setAttribute('aria-disabled', String(whole));
+    fitBtn.setAttribute('aria-disabled', String(whole));
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const dpr = window.devicePixelRatio || 1;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, size.w, size.h);
-    // Asked once for each element: a search reads every name and description.
-    litNow = new Set(opts.graph.nodes.filter((n) => placed.has(n.id) && opts.lit(n.id)).map((n) => n.id));
-    const faint = Math.min(1, Math.sqrt(FAINT_FROM / Math.max(opts.graph.edges.length, 1)));
+    const at = new Map<string, [number, number]>();
+    for (const [id, p] of placed) at.set(id, place(p));
+    const faint = Math.min(1, Math.sqrt((FAINT_FROM * every) / Math.max(opts.graph.edges.length, 1)));
     const onInk = `rgba(148,163,184,${(0.28 * faint).toFixed(3)})`;
     const offInk = `rgba(148,163,184,${(0.06 * faint).toFixed(3)})`;
     ctx.lineWidth = 0.6;
-    for (const e of opts.graph.edges) {
-      const a = placed.get(e.source);
-      const b = placed.get(e.target);
+    for (let i = 0; i < opts.graph.edges.length; i += every) {
+      const e = opts.graph.edges[i];
+      const a = at.get(e.source);
+      const b = at.get(e.target);
       if (!a || !b || e.source === e.target) continue;
+      // A line wholly past one side of the frame crosses none of it.
+      if ((a[0] < 0 && b[0] < 0) || (a[1] < 0 && b[1] < 0) || (a[0] > size.w && b[0] > size.w) || (a[1] > size.h && b[1] > size.h)) continue;
       ctx.strokeStyle = litNow.has(e.source) && litNow.has(e.target) ? onInk : offInk;
       ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
+      ctx.moveTo(a[0], a[1]);
+      ctx.lineTo(b[0], b[1]);
       ctx.stroke();
     }
     for (const n of opts.graph.nodes) {
-      const p = placed.get(n.id);
-      if (!p) continue;
+      const p = at.get(n.id);
+      if (!p || !inView(p, 40)) continue;
       ctx.globalAlpha = litNow.has(n.id) ? 1 : 0.15;
       ctx.fillStyle = inkOf(n.type);
       ctx.beginPath();
-      ctx.arc(p.x, p.y, radiusOf(opts.degree.get(n.id) ?? 0), 0, Math.PI * 2);
+      ctx.arc(p[0], p[1], radiusOf(opts.degree.get(n.id) ?? 0), 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
@@ -133,36 +208,39 @@ export function mountWeb(host: HTMLElement, opts: WebOptions): WebHandle {
     ctx.font = '600 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
     ctx.textBaseline = 'middle';
     const boxes: Array<[number, number, number, number]> = [];
-    const order = [...named].sort((a, b) => (opts.degree.get(b)! - opts.degree.get(a)!) || (a < b ? -1 : 1));
-    for (const id of order) {
-      if (!litNow.has(id)) continue;
-      const p = placed.get(id);
-      const n = opts.graph.byId.get(id);
-      if (!p || !n) continue;
+    for (const n of whole ? named : order) {
+      if (boxes.length >= NAMED_NEAR) break;
+      const { id } = n;
+      const p = at.get(id);
+      if (!litNow.has(id) || !p || !inView(p, 0)) continue;
       const text = (n.name || 'Untitled').slice(0, 40);
       const r = radiusOf(opts.degree.get(id) ?? 0);
       const tw = ctx.measureText(text).width;
-      const box: [number, number, number, number] = [p.x + r + 3, p.y - 8, p.x + r + 3 + tw, p.y + 8];
+      const box: [number, number, number, number] = [p[0] + r + 3, p[1] - 8, p[0] + r + 3 + tw, p[1] + 8];
       if (box[2] > size.w - 2) continue;
       if (boxes.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
       boxes.push(box);
       ctx.fillStyle = 'rgba(0,0,0,0.6)';
-      ctx.fillText(text, box[0] + 1, p.y + 1);
+      ctx.fillText(text, box[0] + 1, p[1] + 1);
       ctx.fillStyle = '#e2e8f0';
-      ctx.fillText(text, box[0], p.y);
+      ctx.fillText(text, box[0], p[1]);
     }
   }
 
-  function hit(ev: MouseEvent): string | null {
+  function local(ev: { clientX: number; clientY: number }): [number, number] {
     const rect = canvas.getBoundingClientRect();
-    const x = ev.clientX - rect.left;
-    const y = ev.clientY - rect.top;
+    return [ev.clientX - rect.left, ev.clientY - rect.top];
+  }
+
+  function hit(ev: MouseEvent): string | null {
+    const [x, y] = local(ev);
     let best: string | null = null;
     let bestD = Infinity;
     for (const n of opts.graph.nodes) {
       const p = placed.get(n.id);
       if (!p || !litNow.has(n.id)) continue;
-      const d = Math.hypot(p.x - x, p.y - y);
+      const [px, py] = place(p);
+      const d = Math.hypot(px - x, py - y);
       const reach = radiusOf(opts.degree.get(n.id) ?? 0) + 5;
       if (d <= reach && d < bestD) {
         best = n.id;
@@ -173,37 +251,125 @@ export function mountWeb(host: HTMLElement, opts: WebOptions): WebHandle {
   }
 
   canvas.addEventListener('mousemove', (ev) => {
+    if (dragged) return;
     const id = hit(ev);
-    canvas.style.cursor = id ? 'pointer' : 'default';
+    canvas.style.cursor = id ? 'pointer' : atRest();
     if (!id) {
       tip.hidden = true;
       return;
     }
-    const p = placed.get(id)!;
+    const [px, py] = place(placed.get(id)!);
     tip.textContent = opts.graph.byId.get(id)?.name || 'Untitled';
     tip.hidden = false;
-    tip.style.left = `${p.x + 10}px`;
-    tip.style.top = `${p.y - 28}px`;
+    tip.style.left = `${px + 10}px`;
+    tip.style.top = `${py - 28}px`;
   });
   canvas.addEventListener('mouseleave', () => (tip.hidden = true));
+
+  // The pointers down on the web. One drags it; two bring it nearer, the point between them staying between them.
+  const down = new Map<number, [number, number]>();
+  const atRest = () => (camera.near > 1 ? 'grab' : 'default');
+  let from: [number, number] = [0, 0];
+  let dragged = false;
+  let pinch: { apart: number; mid: [number, number]; camera: Camera } | null = null;
+  const between = () => {
+    const [a, b] = [...down.values()];
+    return { apart: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as [number, number] };
+  };
+  canvas.addEventListener('pointerdown', (ev) => {
+    // A first pointer going down means no other is: one whose end never came is let go.
+    if (ev.isPrimary) {
+      down.clear();
+      dragged = false;
+      pinch = null;
+      from = local(ev);
+    }
+    if (zooms.hidden || ev.button !== 0) return;
+    down.set(ev.pointerId, local(ev));
+    if (down.size === 2) {
+      dragged = true;
+      pinch = { ...between(), camera };
+    }
+  });
+  canvas.addEventListener('pointermove', (ev) => {
+    const last = down.get(ev.pointerId);
+    if (!last) return;
+    // Let go outside the web: the press is over.
+    if (ev.pointerType === 'mouse' && ev.buttons === 0) return up(ev);
+    const now = local(ev);
+    if (pinch) {
+      down.set(ev.pointerId, now);
+      if (down.size !== 2) return;
+      const { apart, mid } = between();
+      const nearer = zoomAt(pinch.camera, size, pinch.mid[0], pinch.mid[1], apart / pinch.apart, most());
+      return move(panBy(nearer, size, mid[0] - pinch.mid[0], mid[1] - pinch.mid[1]));
+    }
+    if (camera.near === 1) return;
+    if (!dragged) {
+      if (Math.hypot(now[0] - from[0], now[1] - from[1]) <= PRESS_SLACK) return;
+      dragged = true;
+      canvas.style.cursor = 'grabbing';
+      // Held only once it is a drag, so a press on a dot stays a plain press.
+      canvas.setPointerCapture(ev.pointerId);
+    }
+    down.set(ev.pointerId, now);
+    move(panBy(camera, size, now[0] - last[0], now[1] - last[1]));
+  });
+  function up(ev: PointerEvent): void {
+    down.delete(ev.pointerId);
+    if (!dragged || down.size > 0) return;
+    canvas.style.cursor = atRest();
+    // After the click this release may make, which is the drag's and opens nothing.
+    setTimeout(() => (dragged = down.size > 0 && dragged));
+  }
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointercancel', up);
+
+  let lastWheel = -Infinity;
+  canvas.addEventListener(
+    'wheel',
+    (ev) => {
+      if (zooms.hidden) return;
+      // Turned away from the whole web, the wheel is the page's, once the turn that brought it back has ended.
+      if (camera.near === 1 && ev.deltaY >= 0 && !ev.ctrlKey && ev.timeStamp - lastWheel > WHEEL_REST) return;
+      ev.preventDefault();
+      lastWheel = ev.timeStamp;
+      const unit = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 400 : 1;
+      // Two fingers on a trackpad arrive as a wheel with Ctrl held, in much smaller steps.
+      const rate = ev.ctrlKey ? 0.01 : 0.0015;
+      const [x, y] = local(ev);
+      const to = zoomAt(camera, size, x, y, Math.exp(-ev.deltaY * unit * rate), most());
+      if (to.near !== camera.near) move(to);
+    },
+    { passive: false },
+  );
   canvas.addEventListener('click', (ev) => {
+    if (dragged) return;
     const id = hit(ev);
     if (id) opts.onOpen(id);
   });
 
   const ro = new ResizeObserver(() => {
-    if (measure()) draw();
+    if (measure()) start();
   });
   ro.observe(host);
-  if (measure()) draw();
+  if (measure()) start();
 
   return {
-    redraw: draw,
+    redraw() {
+      light();
+      // Something is lit, and none of it in view: the whole web shows where it is.
+      if (camera.near > 1 && litNow.size > 0 && ![...litNow].some((id) => inView(place(placed.get(id)!), 0))) move(WHOLE);
+      draw();
+    },
     destroy() {
       stop?.();
+      cancelAnimationFrame(due);
+      window.clearTimeout(rest);
       ro.disconnect();
       canvas.remove();
       tip.remove();
+      zooms.replaceChildren();
     },
   };
 }
