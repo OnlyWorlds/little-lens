@@ -625,7 +625,7 @@ function worldPage(l: Loaded, view: 'web' | 'list'): void {
         ? `Little Lens cannot read the lens ${through.name}${through.key ? ` (its ${through.key})` : ''}.`
         : null;
   const empty = lensLine !== null || g.nodes.length === 0;
-  const zooms = h('div', { class: 'webzooms', role: 'group', 'aria-label': 'Zoom; the arrow keys move the web' });
+  const zooms = h('div', { class: 'webzooms', role: 'group', 'aria-label': 'Zoom; the arrow keys move the web', title: 'Nearer, the arrow keys move the web' });
   zooms.hidden = true;
   screen(
     top(l.name, l.sub),
