@@ -419,8 +419,13 @@ export function mountWeb(host: HTMLElement, opts: WebOptions): WebHandle {
     if (id) opts.onOpen(id);
   });
 
+  // A frame later: the canvas's new height changes the host it watches, which Safari reports as an error in the same frame.
+  let resized = 0;
   const ro = new ResizeObserver(() => {
-    if (measure()) start();
+    cancelAnimationFrame(resized);
+    resized = requestAnimationFrame(() => {
+      if (measure()) start();
+    });
   });
   ro.observe(host);
   if (measure()) start();
@@ -433,6 +438,7 @@ export function mountWeb(host: HTMLElement, opts: WebOptions): WebHandle {
     destroy() {
       stop?.();
       cancelAnimationFrame(due);
+      cancelAnimationFrame(resized);
       window.clearTimeout(rest);
       ro.disconnect();
       canvas.remove();
