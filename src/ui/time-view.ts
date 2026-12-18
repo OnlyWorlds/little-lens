@@ -252,6 +252,8 @@ export function mountTime(host: HTMLElement, o: TimeViewOptions): TimeHandle {
   strip.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     dragging = true;
+    // Safari's own press would take the focus back to the page after this one gives it to the strip.
+    e.preventDefault();
     strip.setPointerCapture(e.pointerId);
     strip.focus({ preventScroll: true });
     moveTo(stepAtX(xIn(e)));
