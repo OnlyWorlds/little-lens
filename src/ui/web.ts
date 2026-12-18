@@ -53,12 +53,12 @@ const REST = 140;
 /** How fast the dots grow toward their own size as a person comes nearer: slower than the room between them. */
 const GROWTH = 0.35;
 /** A press that moves farther than this is a drag, and opens nothing. */
-const PRESS_SLACK = { mouse: 4, finger: 10 };
+const PRESS_SLACK = { mouse: 4, finger: 15 };
 /** How long the wheel stays with what it last moved, the web or the page, so one turn never moves both. */
 const WHEEL_REST = 250;
 /** With less of the page than this above the web, the wheel turned back is the page's: the search and the buttons are up there. */
 const ROOM_ABOVE = 60;
-/** Nearer than the whole web by less than this is the whole web, once the hand is off it. */
+/** Come back out to less than this, the whole web is meant; on the way in it is a gentle wheel's first step. */
 const ALMOST_WHOLE = 1.08;
 
 export function mountWeb(host: HTMLElement, opts: WebOptions): WebHandle {
@@ -92,7 +92,7 @@ export function mountWeb(host: HTMLElement, opts: WebOptions): WebHandle {
   // The dots take the drawing's scale where a world is larger than its frame, and never grow past their own size.
   let share = 1;
   let scale = 1;
-  let camera = opts.camera ?? WHOLE;
+  let camera = opts.camera && opts.camera.near >= ALMOST_WHOLE ? opts.camera : WHOLE;
   const radiusOf = (deg: number) => (2.5 + Math.sqrt(deg) * 1.6) * share;
   let litNow = new Set<string>();
 
@@ -162,13 +162,13 @@ export function mountWeb(host: HTMLElement, opts: WebOptions): WebHandle {
     tip.hidden = true;
     opts.onCamera(camera);
   }
-  function move(to: Camera): void {
+  function move(to: Camera, back = to.near < camera.near): void {
     stand(to);
     due ||= requestAnimationFrame(() => draw(true));
     window.clearTimeout(rest);
     rest = window.setTimeout(() => {
       // A hair from the whole web, the page would be held for nothing a person can see.
-      if (down.size === 0 && camera.near < ALMOST_WHOLE) stand(WHOLE);
+      if (back && down.size === 0 && camera.near < ALMOST_WHOLE) stand(WHOLE);
       draw();
     }, REST);
   }
@@ -194,7 +194,8 @@ export function mountWeb(host: HTMLElement, opts: WebOptions): WebHandle {
   const ARROWS: Record<string, [number, number]> = { ArrowLeft: [80, 0], ArrowRight: [-80, 0], ArrowUp: [0, 80], ArrowDown: [0, -80] };
   zooms.addEventListener('keydown', (ev) => {
     const by = ARROWS[ev.key];
-    if (!by || camera.near === 1) return;
+    // With Alt, Ctrl or Cmd held the arrows are the browser's (Alt and left goes back).
+    if (!by || camera.near === 1 || ev.altKey || ev.ctrlKey || ev.metaKey) return;
     ev.preventDefault();
     move(panBy(camera, size, by[0], by[1]));
   });
@@ -350,6 +351,11 @@ export function mountWeb(host: HTMLElement, opts: WebOptions): WebHandle {
       const nearer = zoomAt(pinch.camera, size, pinch.mid[0], pinch.mid[1], apart / pinch.apart, most());
       return move(panBy(nearer, size, mid[0] - pinch.mid[0], mid[1] - pinch.mid[1]));
     }
+    // More fingers than two move nothing.
+    if (down.size > 1) {
+      down.set(ev.pointerId, now);
+      return;
+    }
     if (!dragged) {
       if (Math.hypot(now[0] - from[0], now[1] - from[1]) <= (ev.pointerType === 'mouse' ? PRESS_SLACK.mouse : PRESS_SLACK.finger)) return;
       dragged = true;
@@ -367,7 +373,7 @@ export function mountWeb(host: HTMLElement, opts: WebOptions): WebHandle {
     pinch = down.size === 2 ? { ...between(), camera } : null;
     if (!dragged || down.size > 0) return;
     canvas.style.cursor = atRest();
-    if (camera.near > 1 && camera.near < ALMOST_WHOLE) move(camera);
+    if (camera.near > 1 && camera.near < ALMOST_WHOLE) move(camera, true);
     // After the click this release may make, which is the drag's and opens nothing.
     setTimeout(() => (dragged = down.size > 0 && dragged));
   }

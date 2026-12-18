@@ -87,6 +87,14 @@ await page.waitForTimeout(150);
 check('a drag over the whole web opens nothing', (await page.evaluate(() => location.hash)) === home && (await page.locator('.webcanvas').count()) === 1, await page.evaluate(() => location.hash));
 
 if ((await page.evaluate(() => location.hash)) !== home) { await page.goBack(); await page.waitForSelector('.webcanvas'); }
+// A gentle wheel, slower than the web comes to rest.
+await page.mouse.move(mid.x, mid.y);
+for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, -33); await page.waitForTimeout(220); }
+check('a gentle wheel comes nearer too', (await shot(page)) !== whole && (await off(page, 'Zoom out')) === 'false');
+await page.mouse.wheel(0, 90);
+await page.waitForTimeout(400);
+check('and back out to a hair from the whole web is the whole web', (await off(page, 'Zoom out')) === 'true');
+
 await page.mouse.move(mid.x, mid.y);
 for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -100);
 const near = await shot(page);
@@ -151,6 +159,7 @@ for (let i = 0; i < 3; i++) await page.locator('.webzoom[aria-label="Zoom in"]')
 const still = await shot(page);
 await page.keyboard.press('ArrowRight');
 check('an arrow key on the buttons moves the web', (await shot(page)) !== still);
+check('Alt and an arrow stay the browser\'s', await page.locator('.webzoom').first().evaluate((b) => b.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', altKey: true, bubbles: true, cancelable: true }))));
 // A search made on the List, whose find is out of the near view, comes back to the whole web.
 for (let i = 0; i < 8; i++) await page.locator('.webzoom[aria-label="Zoom in"]').click({ force: true });
 const missed = [];
