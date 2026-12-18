@@ -186,7 +186,8 @@ for (const [label, viewport] of [['desk', { width: 1440, height: 900 }], ['390',
   check(`${label} far moment said`, far === "Dated up to year 5000, after the last date: 5 of 5. The world's now is year 300.", far);
   check(`${label} far moment kept`, (await page.getAttribute('.strip', 'aria-valuemax')) === '5000');
   await page.goto(`${base}/#/w/${DATED}/time?at=007`);
-  await page.waitForSelector('.strip');
+  // The same world keeps its strip: wait for it to leave the far moment (WebKit answers the goto first).
+  await page.waitForFunction(() => document.querySelector('.strip')?.getAttribute('aria-valuenow') !== '5000', null, { timeout: 8000 }).catch(() => {});
   check(`${label} a malformed moment is none`, (await page.getAttribute('.strip', 'aria-valuenow')) === '300');
 
   // A calendar world, no now. (WebKit answers a goto that changes only the hash before the old world's strip has gone.)
