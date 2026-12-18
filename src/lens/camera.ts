@@ -1,6 +1,6 @@
 /**
  * Where a person stands over the world web: how near, and the point of the drawing at the middle of the
- * frame, as a share of its width and height, so the same place holds when the frame changes size. The view
+ * frame, as a share of its width and height, so a frame that changes size keeps about the same place. The view
  * never leaves the drawing: at 1 it is the whole web, and there is nowhere to move it.
  */
 
@@ -18,8 +18,8 @@ export interface Frame {
 
 export const WHOLE: Camera = { near: 1, x: 0.5, y: 0.5 };
 
-/** Keeps the view inside the drawing. */
-function held(near: number, x: number, y: number): Camera {
+/** Over a point of the drawing, the view kept inside it. */
+export function held(near: number, x: number, y: number): Camera {
   const half = 0.5 / near;
   const keep = (v: number) => Math.min(1 - half, Math.max(half, v));
   return { near, x: keep(x), y: keep(y) };

@@ -6,10 +6,11 @@
  *
  * The wheel, two fingers and the buttons come nearer and a drag moves (`camera.ts`): the dots grow to their
  * own size and stand apart, and more of them are named. With the whole web in view the page keeps its own
- * scroll: one finger, and the wheel turned away, still move the page.
+ * scroll: one finger and the wheel turned away still move the page, and so does the wheel turned back, until
+ * the web's top is in view again.
  */
 
-import { nearest, panBy, toFrame, WHOLE, zoomAt, type Camera } from '../lens/camera';
+import { held, nearest, panBy, toFrame, WHOLE, zoomAt, type Camera } from '../lens/camera';
 import type { WorldGraph } from '../lens/graph';
 import { fitted, IN_PLACE, layOut, settleApart, settleInput, type Placed, type Settled } from '../lens/layout';
 import { h, inkOf } from './dom';
@@ -52,9 +53,13 @@ const REST = 140;
 /** How fast the dots grow toward their own size as a person comes nearer: slower than the room between them. */
 const GROWTH = 0.35;
 /** A press that moves farther than this is a drag, and opens nothing. */
-const PRESS_SLACK = 4;
-/** After the wheel has brought the whole web back, how long its last turns are kept from scrolling the page. */
+const PRESS_SLACK = { mouse: 4, finger: 10 };
+/** How long the wheel stays with what it last moved, the web or the page, so one turn never moves both. */
 const WHEEL_REST = 250;
+/** With less of the page than this above the web, the wheel turned back is the page's: the search and the buttons are up there. */
+const ROOM_ABOVE = 60;
+/** Nearer than the whole web by less than this is the whole web, once the hand is off it. */
+const ALMOST_WHOLE = 1.08;
 
 export function mountWeb(host: HTMLElement, opts: WebOptions): WebHandle {
   const canvas = document.createElement('canvas');
@@ -80,6 +85,7 @@ export function mountWeb(host: HTMLElement, opts: WebOptions): WebHandle {
 
   let placed = new Map<string, Placed>();
   let size = { w: 0, h: 0 };
+  let ratio = 0;
   let settled = opts.settled ?? null;
   const large = opts.graph.nodes.length > IN_PLACE;
   let stop: (() => void) | null = null;
@@ -93,9 +99,10 @@ export function mountWeb(host: HTMLElement, opts: WebOptions): WebHandle {
   function measure(): boolean {
     const w = Math.round(host.clientWidth);
     const h = Math.round(Math.max(360, Math.min(720, w * 0.6)));
-    if (w === size.w && h === size.h) return false;
-    size = { w, h };
     const dpr = window.devicePixelRatio || 1;
+    if (w === size.w && h === size.h && dpr === ratio) return false;
+    size = { w, h };
+    ratio = dpr;
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     canvas.style.width = `${w}px`;
@@ -133,10 +140,16 @@ export function mountWeb(host: HTMLElement, opts: WebOptions): WebHandle {
     draw();
   }
 
-  /** What the filter lights, asked once for each element: a search reads every name and description. */
+  /**
+   * What the filter lights, asked once for each element: a search reads every name and description.
+   * Where something is lit and none of it is in view, the whole web shows where it is.
+   */
   function light(): void {
     litNow = new Set(opts.graph.nodes.filter((n) => placed.has(n.id) && opts.lit(n.id)).map((n) => n.id));
+    if (camera.near > 1 && litNow.size > 0 && !litInView(camera)) stand(WHOLE);
   }
+
+  const litInView = (c: Camera) => [...litNow].some((id) => inView(toFrame(c, size, placed.get(id)!.x, placed.get(id)!.y), 0));
 
   const place = (p: Placed) => toFrame(camera, size, p.x, p.y);
   const inView = (p: [number, number], slack: number) => p[0] >= -slack && p[0] <= size.w + slack && p[1] >= -slack && p[1] <= size.h + slack;
@@ -144,23 +157,55 @@ export function mountWeb(host: HTMLElement, opts: WebOptions): WebHandle {
   /** The next frame draws, once, however many steps came before it. */
   let due = 0;
   let rest = 0;
-  function move(to: Camera): void {
+  function stand(to: Camera): void {
     camera = to;
     tip.hidden = true;
     opts.onCamera(camera);
+  }
+  function move(to: Camera): void {
+    stand(to);
     due ||= requestAnimationFrame(() => draw(true));
     window.clearTimeout(rest);
-    rest = window.setTimeout(() => draw(), REST);
+    rest = window.setTimeout(() => {
+      // A hair from the whole web, the page would be held for nothing a person can see.
+      if (down.size === 0 && camera.near < ALMOST_WHOLE) stand(WHOLE);
+      draw();
+    }, REST);
   }
 
-  const most = () => nearest(scale);
-  const step = (factor: number) => move(zoomAt(camera, size, size.w / 2, size.h / 2, factor, most()));
+  // A frame that grew can leave the person nearer than it now allows: they stay, and come no nearer.
+  const most = () => Math.max(nearest(scale), camera.near);
+
+  /** A button's step, about the middle; where that would leave nothing to see, toward the lit dot nearest the middle. */
+  function step(factor: number): void {
+    const to = zoomAt(camera, size, size.w / 2, size.h / 2, factor, most());
+    if (to.near <= camera.near || litNow.size === 0 || litInView(to)) return move(to);
+    let best: Placed | null = null;
+    let bestD = Infinity;
+    for (const id of litNow) {
+      const p = placed.get(id)!;
+      const [x, y] = place(p);
+      const d = Math.hypot(x - size.w / 2, y - size.h / 2);
+      if (d < bestD) [best, bestD] = [p, d];
+    }
+    move(held(to.near, best!.x / size.w, best!.y / size.h));
+  }
+
+  const ARROWS: Record<string, [number, number]> = { ArrowLeft: [80, 0], ArrowRight: [-80, 0], ArrowUp: [0, 80], ArrowDown: [0, -80] };
+  zooms.addEventListener('keydown', (ev) => {
+    const by = ARROWS[ev.key];
+    if (!by || camera.near === 1) return;
+    ev.preventDefault();
+    move(panBy(camera, size, by[0], by[1]));
+  });
 
   /** A frame of a move draws a share of a large world's links, each stronger, so it keeps up with the hand. */
   function draw(moving = false): void {
     cancelAnimationFrame(due);
     due = 0;
     if (!moving) window.clearTimeout(rest);
+    // Carried to a screen of another density: the canvas is made for it first.
+    if ((window.devicePixelRatio || 1) !== ratio) measure();
     share = Math.min(1, Math.max(LEAST_SHARE, Math.min(1, scale)) * Math.pow(camera.near, GROWTH));
     const every = moving ? Math.ceil(opts.graph.edges.length / MOVING_LINKS) : 1;
     const whole = camera.near === 1;
@@ -172,8 +217,7 @@ export function mountWeb(host: HTMLElement, opts: WebOptions): WebHandle {
     fitBtn.setAttribute('aria-disabled', String(whole));
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    const dpr = window.devicePixelRatio || 1;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, size.w, size.h);
     const at = new Map<string, [number, number]>();
     for (const [id, p] of placed) at.set(id, place(p));
@@ -261,7 +305,9 @@ export function mountWeb(host: HTMLElement, opts: WebOptions): WebHandle {
     const [px, py] = place(placed.get(id)!);
     tip.textContent = opts.graph.byId.get(id)?.name || 'Untitled';
     tip.hidden = false;
-    tip.style.left = `${px + 10}px`;
+    // Past the right edge it would widen the page: it stands on the dot's other side there.
+    const wide = tip.offsetWidth;
+    tip.style.left = `${px + 10 + wide > size.w ? Math.max(0, px - 10 - wide) : px + 10}px`;
     tip.style.top = `${py - 28}px`;
   });
   canvas.addEventListener('mouseleave', () => (tip.hidden = true));
@@ -304,41 +350,55 @@ export function mountWeb(host: HTMLElement, opts: WebOptions): WebHandle {
       const nearer = zoomAt(pinch.camera, size, pinch.mid[0], pinch.mid[1], apart / pinch.apart, most());
       return move(panBy(nearer, size, mid[0] - pinch.mid[0], mid[1] - pinch.mid[1]));
     }
-    if (camera.near === 1) return;
     if (!dragged) {
-      if (Math.hypot(now[0] - from[0], now[1] - from[1]) <= PRESS_SLACK) return;
+      if (Math.hypot(now[0] - from[0], now[1] - from[1]) <= (ev.pointerType === 'mouse' ? PRESS_SLACK.mouse : PRESS_SLACK.finger)) return;
       dragged = true;
-      canvas.style.cursor = 'grabbing';
+      if (camera.near > 1) canvas.style.cursor = 'grabbing';
       // Held only once it is a drag, so a press on a dot stays a plain press.
       canvas.setPointerCapture(ev.pointerId);
     }
     down.set(ev.pointerId, now);
-    move(panBy(camera, size, now[0] - last[0], now[1] - last[1]));
+    // The whole web has nowhere to go, but a drag over it is still no press.
+    if (camera.near > 1) move(panBy(camera, size, now[0] - last[0], now[1] - last[1]));
   });
   function up(ev: PointerEvent): void {
     down.delete(ev.pointerId);
+    // A finger left: two still down go on as a pinch from here, one goes on as a drag.
+    pinch = down.size === 2 ? { ...between(), camera } : null;
     if (!dragged || down.size > 0) return;
     canvas.style.cursor = atRest();
+    if (camera.near > 1 && camera.near < ALMOST_WHOLE) move(camera);
     // After the click this release may make, which is the drag's and opens nothing.
     setTimeout(() => (dragged = down.size > 0 && dragged));
   }
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', up);
 
-  let lastWheel = -Infinity;
+  let webTurn = -Infinity;
+  let pageTurn = -Infinity;
   canvas.addEventListener(
     'wheel',
     (ev) => {
       if (zooms.hidden) return;
-      // Turned away from the whole web, the wheel is the page's, once the turn that brought it back has ended.
-      if (camera.near === 1 && ev.deltaY >= 0 && !ev.ctrlKey && ev.timeStamp - lastWheel > WHEEL_REST) return;
+      // Over the whole web the wheel is the page's while it turns away, and while it turns back to bring the web's
+      // top into view; what one turn began, the web or the page, it ends with.
+      if (camera.near === 1 && !ev.ctrlKey && ev.timeStamp - webTurn > WHEEL_REST) {
+        if (ev.deltaY >= 0 || Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) return;
+        const toTop = window.scrollY > 0 && canvas.getBoundingClientRect().top < ROOM_ABOVE;
+        if (toTop || ev.timeStamp - pageTurn <= WHEEL_REST) {
+          pageTurn = ev.timeStamp;
+          return;
+        }
+      }
       ev.preventDefault();
-      lastWheel = ev.timeStamp;
+      webTurn = ev.timeStamp;
       const unit = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 400 : 1;
       // Two fingers on a trackpad arrive as a wheel with Ctrl held, in much smaller steps.
       const rate = ev.ctrlKey ? 0.01 : 0.0015;
+      // A mouse's wheel with Ctrl held still turns in whole notches: one is no more than a quick pinch's step.
+      const turn = ev.ctrlKey ? Math.max(-25, Math.min(25, ev.deltaY * unit)) : ev.deltaY * unit;
       const [x, y] = local(ev);
-      const to = zoomAt(camera, size, x, y, Math.exp(-ev.deltaY * unit * rate), most());
+      const to = zoomAt(camera, size, x, y, Math.exp(-turn * rate), most());
       if (to.near !== camera.near) move(to);
     },
     { passive: false },
@@ -358,8 +418,6 @@ export function mountWeb(host: HTMLElement, opts: WebOptions): WebHandle {
   return {
     redraw() {
       light();
-      // Something is lit, and none of it in view: the whole web shows where it is.
-      if (camera.near > 1 && litNow.size > 0 && ![...litNow].some((id) => inView(place(placed.get(id)!), 0))) move(WHOLE);
       draw();
     },
     destroy() {
