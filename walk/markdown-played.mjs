@@ -13,7 +13,10 @@ const which = process.argv[3] === 'firefox' ? 'firefox' : 'chromium';
 const engine = which === 'firefox' ? firefox : chromium;
 const W = '77777777-7777-7777-8777-777777777777';
 const id = (n) => `00000000-0000-7000-8000-${String(n).padStart(12, '0')}`;
-const ADA = id(1), BRAM = id(2), GONE = id(98);
+const ADA = id(1), BRAM = id(2), CATO = id(3), GONE = id(98);
+// Images nested thousands deep: the renderer threw on them before the SDK's 4.269.0, and the page that drew it stopped.
+const DEEP = 12000;
+const nested = '!['.repeat(DEEP) + 'far down' + '](https://evil.example/n)'.repeat(DEEP);
 const description = [
   '# Early years',
   '',
@@ -38,6 +41,7 @@ const parts = [
   f('world.json', { id: W, name: 'Drawn world' }),
   f('elements/character/a.json', { id: ADA, name: 'Ada Vane', description, background: 'Born at *sea*.' }),
   f('elements/character/b.json', { id: BRAM, name: 'Bram Holt', description: 'Keeps the lighthouse.' }),
+  f('elements/character/c.json', { id: CATO, name: 'Cato Reed', description: nested, background: 'Born *inland*.' }),
 ];
 const dir = mkdtempSync(join(tmpdir(), 'll-md-'));
 const file = join(dir, 'drawn.owworld');
@@ -86,6 +90,13 @@ await page.screenshot({ path: `walk/out-markdown-${which}.png`, fullPage: true }
 await page.click('.edesc a:has-text("Bram")');
 await page.waitForSelector('.ename:has-text("Bram Holt")', { timeout: 5000 }).catch(() => {});
 check('pressing the link opens Bram here', (await page.textContent('.ename')).includes('Bram Holt'), await page.textContent('.ename'));
+await page.evaluate((to) => { location.hash = to; }, bram[1].replace(BRAM, CATO));
+await page.waitForSelector('.ename:has-text("Cato Reed")', { timeout: 5000 }).catch(() => {});
+const deep = await page.evaluate(() => ({
+  name: document.querySelector('.ename')?.textContent ?? '', desc: document.querySelector('.edesc')?.textContent.length ?? 0,
+  em: [...document.querySelectorAll('.frow em')].map((n) => n.textContent).join('|'),
+}));
+check('a text with images nested thousands deep is drawn, and the page around it stands', deep.name.includes('Cato Reed') && deep.desc > 0 && deep.em === 'inland', JSON.stringify(deep));
 check('nothing asked of another host', away.length === 0, away.join(' '));
 check('no page error', errors.length === 0, errors.join(' | '));
 await browser.close();
