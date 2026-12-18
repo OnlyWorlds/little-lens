@@ -44,7 +44,7 @@ describe('the layout', () => {
     const parts: number[] = [];
     const first = settle(input, (done) => parts.push(done));
     expect([...settle(input)]).toEqual([...first]);
-    expect(parts.at(-1)).toBe(1);
+    expect(parts[parts.length - 1]).toBe(1);
     expect(parts).toEqual([...parts].sort((a, b) => a - b));
   });
 
