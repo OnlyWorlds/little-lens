@@ -17,6 +17,7 @@ import { paceFor, readMembers, servesEveryMark } from './lens/members';
 import { clear, h, inkOf, owMark, pluralWord, typeIcon } from './ui/dom';
 import { afterPress, watchPresses } from './ui/press';
 import { mountWeb, type WebHandle } from './ui/web';
+import type { Settled } from './lens/layout';
 import { mountTime, type TimeHandle } from './ui/time-view';
 import { readTime, type TimeReading, type WorldTime } from './lens/time';
 import { elementView } from './ui/element-view';
@@ -60,6 +61,8 @@ interface Loaded {
   hasMessages?: boolean;
   /** The lens the web and the list are read through, in memory with the world; none is the whole world. */
   lens?: string | null;
+  /** Where its large webs settled, by the lens and the moment it was read at: coming back draws at once. */
+  settled?: Map<string, Settled>;
 }
 
 /** Packets kept per open world; the oldest goes first. */
@@ -636,7 +639,9 @@ function worldPage(l: Loaded, view: 'web' | 'list'): void {
   );
   drawPills();
   if (empty) return;
-  if (view === 'web') web = mountWeb(body, { graph: g, degree, lit, onOpen: (id) => (location.hash = hrefOf(id)) });
+  const webKey = `${l.lens ?? ''}@${l.lens ? JSON.stringify(l.time.now ?? null) : ''}`;
+  const kept = (l.settled ??= new Map());
+  if (view === 'web') web = mountWeb(body, { graph: g, degree, lit, onOpen: (id) => (location.hash = hrefOf(id)), settled: kept.get(webKey), onSettled: (s) => kept.set(webKey, s) });
   else drawList();
 }
 

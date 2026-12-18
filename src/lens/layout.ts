@@ -3,11 +3,18 @@
  * pulled toward its colour group's quarter, starting from positions hashed from each id, so the same set
  * always lands the same way. Elements with no links sit along the frame's edge, in id order.
  * Positions are the drawing's own, never the world's (the graph sheet's point 10).
+ *
+ * A large world settles in a worker, so the page answers while it does (`settleApart`): on the page's
+ * own thread a world of 8,900 elements stopped it for 18 seconds at every visit. Where it settled is
+ * then kept by the caller and only fitted again to a new frame (`fitted`).
  */
 
-import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type SimulationNodeDatum } from 'd3-force';
 import { groupOf, GROUP_ORDER, type ElementGroup } from '@onlyworlds/sdk';
 import { isKnownOfStub, type WorldGraph } from './graph';
+import { settle, unitHash, type SettleInput } from './settle';
+import type { SettleSaid } from './settle-worker';
+
+export { unitHash };
 
 export interface Placed {
   id: string;
@@ -17,81 +24,123 @@ export interface Placed {
   loose: boolean;
 }
 
-/** FNV-1a over the id: a stable number in [0, 1). */
-export function unitHash(s: string, salt = 0): number {
-  let h = 0x811c9dc5 ^ salt;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return (h >>> 0) / 0x100000000;
+/** Where a world's linked elements settled, in the layout's own units, and those with no links. */
+export interface Settled {
+  ids: string[];
+  at: Float64Array;
+  loose: string[];
 }
+
+export interface Fitted {
+  placed: Map<string, Placed>;
+  /** The frame's units to one of the layout's: below 1 where the world is larger than its frame. */
+  scale: number;
+}
+
+/** The most linked elements a web settles in place (about a third of a second); a larger one goes to the worker. */
+export const IN_PLACE = 300;
+
+const MARGIN = 24;
 
 /** Each colour group's quarter, as a point in the unit square. */
 const QUARTER: Record<ElementGroup, [number, number]> = Object.fromEntries(
   GROUP_ORDER.map((f, i) => [f, [i % 2 === 0 ? 0.3 : 0.7, i < 2 ? 0.32 : 0.68]]),
 ) as Record<ElementGroup, [number, number]>;
 
-type Node = SimulationNodeDatum & { id: string; fam: ElementGroup };
+const inner = (side: number): number => Math.max(side - 2 * MARGIN, 1);
 
-/** d3's own linear congruential source, seeded the same each run. */
-function lcg(seed = 1): () => number {
-  let s = seed;
-  return () => (s = (1664525 * s + 1013904223) % 4294967296) / 4294967296;
-}
-
-/** Lays the graph out in a width by height frame, inside a margin. */
-export function layOut(g: WorldGraph, degree: Map<string, number>, width: number, height: number, margin = 24): Map<string, Placed> {
-  const out = new Map<string, Placed>();
+/** What the layout needs of the graph, and the elements it leaves to the edge. */
+export function settleInput(g: WorldGraph, degree: Map<string, number>, width: number, height: number): { input: SettleInput; loose: string[] } {
   // A known-of stub's links are unknown, never "none": it stays among the rest, not on the edge.
   const isLoose = (n: (typeof g.nodes)[number]) => (degree.get(n.id) ?? 0) === 0 && !isKnownOfStub(n);
   const linked = g.nodes.filter((n) => !isLoose(n));
-  const loose = g.nodes.filter(isLoose);
-  const w = Math.max(width - 2 * margin, 1);
-  const h = Math.max(height - 2 * margin, 1);
+  const place = new Map(linked.map((n, i) => [n.id, i]));
+  const pairs: number[] = [];
+  for (const e of g.edges) if (e.source !== e.target) pairs.push(place.get(e.source)!, place.get(e.target)!);
+  return {
+    input: {
+      ids: linked.map((n) => n.id),
+      pulls: Float64Array.from(linked.flatMap((n) => QUARTER[groupOf(n.type)])),
+      links: Uint32Array.from(pairs),
+      width: inner(width),
+      height: inner(height),
+    },
+    loose: g.nodes.filter(isLoose).map((n) => n.id),
+  };
+}
 
-  const nodes: Node[] = linked.map((n) => ({
-    id: n.id,
-    fam: groupOf(n.type),
-    x: unitHash(n.id, 1) * w,
-    y: unitHash(n.id, 2) * h,
-  }));
-  const links = g.edges.filter((e) => e.source !== e.target).map((e) => ({ source: e.source, target: e.target }));
-  const sim = forceSimulation(nodes)
-    .force('link', forceLink<Node, { source: string; target: string }>(links).id((d) => d.id).distance(36).strength(0.25))
-    .force('charge', forceManyBody().strength(-38).distanceMax(Math.max(w, h) / 2))
-    .force('x', forceX<Node>((d) => QUARTER[d.fam][0] * w).strength(0.06))
-    .force('y', forceY<Node>((d) => QUARTER[d.fam][1] * h).strength(0.06))
-    .force('collide', forceCollide(7))
-    // A fixed random source, so a jiggle between two coincident points lands the same every time.
-    .randomSource(lcg())
-    .stop();
-  const ticks = Math.ceil(Math.log(sim.alphaMin()) / Math.log(1 - sim.alphaDecay()));
-  for (let i = 0; i < ticks; i++) sim.tick();
+/**
+ * Settles in a worker. `onPart` hears how far along it is, 0 to 1. Where no worker runs (a browser or a
+ * host that refuses one) it settles in place, as a small world does. The answer is a way to stop it,
+ * after which neither callback is called.
+ */
+export function settleApart(input: SettleInput, onPart: (done: number) => void, onSettled: (at: Float64Array) => void): () => void {
+  let over = false;
+  let worker: Worker | null = null;
+  const stop = () => {
+    over = true;
+    worker?.terminate();
+  };
+  const inPlace = () => {
+    if (over) return;
+    stop();
+    onSettled(settle(input));
+  };
+  try {
+    worker = new Worker(new URL('./settle-worker.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = (ev: MessageEvent<SettleSaid>) => {
+      if (over) return;
+      if ('done' in ev.data) return onPart(ev.data.done);
+      stop();
+      onSettled(ev.data.at);
+    };
+    worker.onerror = inPlace;
+    worker.postMessage(input);
+  } catch {
+    // After this call returns, so the caller holds the way to stop it first.
+    setTimeout(inPlace);
+  }
+  return stop;
+}
 
-  // Fit what settled into the frame, keeping its proportions.
-  if (nodes.length > 0) {
-    const xs = nodes.map((n) => n.x!);
-    const ys = nodes.map((n) => n.y!);
-    const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+/** Fits where a world settled into a width by height frame, inside its margin, keeping its proportions. */
+export function fitted(s: Settled, width: number, height: number): Fitted {
+  const placed = new Map<string, Placed>();
+  const w = inner(width);
+  const h = inner(height);
+  let scale = 1;
+  if (s.ids.length > 0) {
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (let i = 0; i < s.at.length; i += 2) {
+      minX = Math.min(minX, s.at[i]);
+      maxX = Math.max(maxX, s.at[i]);
+      minY = Math.min(minY, s.at[i + 1]);
+      maxY = Math.max(maxY, s.at[i + 1]);
+    }
     // Room for the loose ones along the edge.
-    const inset = loose.length > 0 ? 28 : 0;
-    const s = Math.min((w - 2 * inset) / Math.max(maxX - minX, 1), (h - 2 * inset) / Math.max(maxY - minY, 1));
-    const ox = margin + inset + ((w - 2 * inset) - (maxX - minX) * s) / 2;
-    const oy = margin + inset + ((h - 2 * inset) - (maxY - minY) * s) / 2;
-    for (const n of nodes) out.set(n.id, { id: n.id, x: ox + (n.x! - minX) * s, y: oy + (n.y! - minY) * s, loose: false });
+    const inset = s.loose.length > 0 ? 28 : 0;
+    scale = Math.min((w - 2 * inset) / Math.max(maxX - minX, 1), (h - 2 * inset) / Math.max(maxY - minY, 1));
+    const ox = MARGIN + inset + (w - 2 * inset - (maxX - minX) * scale) / 2;
+    const oy = MARGIN + inset + (h - 2 * inset - (maxY - minY) * scale) / 2;
+    s.ids.forEach((id, i) => placed.set(id, { id, x: ox + (s.at[i * 2] - minX) * scale, y: oy + (s.at[i * 2 + 1] - minY) * scale, loose: false }));
   }
 
   // The loose ones walk the frame's edge, clockwise from the top left.
   const per = 2 * (w + h);
-  loose.forEach((n, i) => {
-    const t = ((i + 0.5) / loose.length) * per;
+  s.loose.forEach((id, i) => {
+    const t = ((i + 0.5) / s.loose.length) * per;
     let x: number, y: number;
     if (t < w) [x, y] = [t, 0];
     else if (t < w + h) [x, y] = [w, t - w];
     else if (t < 2 * w + h) [x, y] = [w - (t - w - h), h];
     else [x, y] = [0, h - (t - 2 * w - h)];
-    out.set(n.id, { id: n.id, x: margin + x, y: margin + y, loose: true });
+    placed.set(id, { id, x: MARGIN + x, y: MARGIN + y, loose: true });
   });
-  return out;
+  return { placed, scale };
+}
+
+/** Lays a small world out in place. */
+export function layOut(g: WorldGraph, degree: Map<string, number>, width: number, height: number): Fitted {
+  const { input, loose } = settleInput(g, degree, width, height);
+  return fitted({ ids: input.ids, at: settle(input), loose }, width, height);
 }
