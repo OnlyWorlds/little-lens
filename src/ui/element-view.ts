@@ -4,7 +4,7 @@
  * drawn solid, what links to it dashed, the twelve most linked of them named.
  */
 
-import { ELEMENT_SECTIONS, FIELD_SCHEMA, fieldLabel, type ElementType } from '@onlyworlds/sdk';
+import { ELEMENT_SECTIONS, FIELD_SCHEMA, cardFields, fieldLabel, type ElementType, type WorldCalendar } from '@onlyworlds/sdk';
 import { idsIn, isKnownOfStub, neighbourhood, type Element, type WorldGraph } from '../lens/graph';
 import { h, svg, typeIcon, owMark, inkOf, singularWord } from './dom';
 import { drawnBlock, drawsField, type DrawLinks } from './markdown';
@@ -19,6 +19,20 @@ export interface ElementViewOptions {
   hrefOf: (id: string) => string;
   /** Whether a picture from our own host may load (a public world); a file's never do. */
   pictures: boolean;
+  /** The world's speaking calendar, as the Time view reads it; a date field says its step in it. */
+  calendar?: WorldCalendar | null;
+  /** The World's `time_basic_unit`, said with a date's step when no calendar speaks. */
+  unit?: string | null;
+}
+
+/**
+ * A number field's words by the SDK's card rule, one rule for every reader: a whole number in a
+ * date field speaks the world's calendar, else its unit and the step, else the step; any other
+ * number as it is.
+ */
+export function valueWords(el: Element, calendar: WorldCalendar | null, unit: string | null): Map<string, string> {
+  const rows = cardFields({ type: el.type, body: el as unknown as Record<string, unknown>, held: () => null, names: undefined, calendar, unit });
+  return new Map(rows.filter((r) => r.kind === 'value').map((r) => [r.field, r.text]));
 }
 
 function textOf(v: unknown): string | null {
@@ -62,8 +76,9 @@ function linksOf(g: WorldGraph, hrefOf: (id: string) => string): DrawLinks {
   };
 }
 
-function fieldRows(g: WorldGraph, el: Element, hrefOf: (id: string) => string): HTMLElement[] {
+function fieldRows(g: WorldGraph, el: Element, hrefOf: (id: string) => string, calendar: WorldCalendar | null, unit: string | null): HTMLElement[] {
   const schema = FIELD_SCHEMA[el.type] as Record<string, { type: string }>;
+  const words = valueWords(el, calendar, unit);
   const rows: HTMLElement[] = [];
   const sections = [...ELEMENT_SECTIONS[el.type]].sort((a, b) => a.order - b.order);
   for (const s of sections) {
@@ -78,7 +93,8 @@ function fieldRows(g: WorldGraph, el: Element, hrefOf: (id: string) => string): 
         if (t === null) continue;
         const value = el[f];
         const drawn = typeof value === 'string' && drawsField(el.type, f) ? drawnBlock(value, linksOf(g, hrefOf), 'fval') : null;
-        rows.push(h('div', { class: 'frow' }, h('dt', {}, fieldLabel(f)), h('dd', {}, drawn ?? t)));
+        const said = typeof value === 'number' ? (words.get(f) ?? t) : t;
+        rows.push(h('div', { class: 'frow' }, h('dt', {}, fieldLabel(f)), h('dd', {}, drawn ?? said)));
       }
     }
   }
@@ -156,7 +172,7 @@ export function elementView(o: ElementViewOptions): HTMLElement {
         ? drawnBlock(el.description, linksOf(o.graph, o.hrefOf), 'edesc')
         : h('p', { class: 'edesc' }, String(el.description))
       : null,
-    h('dl', { class: 'fields' }, h('div', { class: 'frow' }, h('dt', {}, 'Type'), h('dd', { class: 'kind' }, typeIcon(el.type, 14), h('span', {}, kind))), ...fieldRows(o.graph, el, o.hrefOf)),
+    h('dl', { class: 'fields' }, h('div', { class: 'frow' }, h('dt', {}, 'Type'), h('dd', { class: 'kind' }, typeIcon(el.type, 14), h('span', {}, kind))), ...fieldRows(o.graph, el, o.hrefOf, o.calendar ?? null, o.unit ?? null)),
     outside > 0 ? h('p', { class: 'note' }, `${outside} ${outside === 1 ? 'link goes' : 'links go'} to elements not shown here.`) : null,
     h('p', { class: 'note' }, 'Little Lens only reads. To change this element, open it in Atlas or Lantern.'),
   );

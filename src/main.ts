@@ -845,7 +845,7 @@ function elementPage(l: Loaded, id: string): void {
     top(l.name, l.sub),
     h('nav', { class: 'crumbs' }, h('a', { href: worldHash(l.reader, l.worldId) }, `← ${l.name}`), draughtWay, threadWay),
     // A file's pictures are never fetched: what a file names, the file's author chose.
-    h('main', { class: 'element' }, elementView({ graph: l.graph, degree: l.degree, element: el, hrefOf: (i) => worldHash(l.reader, l.worldId, i), pictures: l.reader === 'public' || l.reader === 'me' })),
+    h('main', { class: 'element' }, elementView({ graph: l.graph, degree: l.degree, element: el, hrefOf: (i) => worldHash(l.reader, l.worldId, i), pictures: l.reader === 'public' || l.reader === 'me', calendar: (l.reading ??= readTime(l.time, l.graph.nodes)).calendar, unit: l.time.unit })),
   );
   document.title = `${el.name || 'Untitled'} · Little Lens`;
 }
