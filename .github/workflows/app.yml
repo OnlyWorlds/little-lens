@@ -1,0 +1,24 @@
+# A tag app-* becomes a release holding the built page as one archive, for an app to carry.
+name: app
+on:
+  push:
+    tags: ['app-*']
+permissions:
+  contents: write
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run check:standard
+      - run: npm run build
+      - run: bash scripts/app-archive.sh
+      - run: gh release create "$GITHUB_REF_NAME" little-lens-app.tar.gz little-lens-app.tar.gz.sha256 --verify-tag --title "$GITHUB_REF_NAME" --notes "The built page of Little Lens at this tag, for an app to carry, with its sha256."
+        env:
+          GH_TOKEN: ${{ github.token }}
