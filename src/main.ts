@@ -1,21 +1,23 @@
 /**
  * Little Lens: look at a world through a lens. It only reads. A public world comes from
  * OnlyWorlds signed out; a signed-in person's worlds on one account token held in memory; a world
- * file or folder is read in this tab and kept nowhere.
+ * file or folder is read in this tab and kept nowhere. Inside an app that hands it a world
+ * (`lens/host.ts`), that world is the only one it shows.
  */
 
 import './style.css';
 import { ELEMENT_TYPES, OwApiError, simpleCaseFold, type ElementType, type OwAccountWorld } from '@onlyworlds/sdk';
-import { buildGraph, degrees, isKnownOfStub, type Element, type WorldGraph } from './lens/graph';
-import { lensChoices, lensView } from './lens/lenses';
+import { buildGraph, degrees, isKnownOfStub, sameWeb, type Element, type WorldGraph } from './lens/graph';
+import { lensChoices, lensView, type LensView } from './lens/lenses';
 import { parseRoute, worldHash, type Reader, type Route } from './lens/route';
 import { ReadError, readWorldElements, readWorldMeta, type Budget, type WorldMeta } from './lens/world-read';
 import { readWorldFileBytes, readWorldFolder, type FileWorld, type PickedFile } from './lens/file-read';
+import { findHost, followHost, HOST_OPENING, type HostRead } from './lens/host';
 import { beginOnlyWorldsSignIn, canSignInWithOnlyWorlds, isSignInCallback, signInCallbackLine, startSignInCallback, sweepStaleRecord, type SignInOutcome } from './lens/signin';
 import { listMyWorlds, revokeToken, type SignedIn } from './lens/account';
 import { paceFor, readMembers, servesEveryMark } from './lens/members';
 import { clear, h, inkOf, owMark, pluralWord, typeIcon } from './ui/dom';
-import { afterPress, watchPresses } from './ui/press';
+import { afterPress, pressSettled, watchPresses } from './ui/press';
 import { mountWeb, type WebHandle } from './ui/web';
 import type { Camera } from './lens/camera';
 import type { Settled } from './lens/layout';
@@ -66,6 +68,8 @@ interface Loaded {
   settled?: Map<string, Settled>;
   /** Where the person stood over each web, by the same key: back from an element, they stand there again. */
   cameras?: Map<string, Camera>;
+  /** Names of the elements that left a host's world while it was open here, by id: their addresses say so. */
+  gone?: Map<string, string>;
 }
 
 /** Packets kept per open world; the oldest goes first. */
@@ -85,6 +89,12 @@ let timeView: { handle: TimeHandle; key: string } | null = null;
 let draughtView: { handle: DraughtHandle; key: string } | null = null;
 /** The world web's filter: one kind or all, and the search text. */
 let filter: { type: ElementType | null; q: string } = { type: null, q: '' };
+
+/** The app this page runs in, when it hands over its world: looked for once, here. */
+const host = findHost(window);
+/** The host's own word for the world on screen, and the line said in a world's place. */
+let hostWorld: string | null = null;
+let hostLine: string | null = HOST_OPENING;
 
 /** The sign-in: one token in this page's memory, never stored. */
 let session: SignedIn | null = null;
@@ -107,7 +117,7 @@ const LEFT_LINE = 'You left the page, so Little Lens signed you out.';
 
 // The callback's code leaves the address before any other request; on any other load, a round
 // trip nobody came back from is dropped.
-const callback: Promise<SignInOutcome> | null = isSignInCallback() ? startSignInCallback() : null;
+const callback: Promise<SignInOutcome> | null = !host && isSignInCallback() ? startSignInCallback() : null;
 if (!callback) sweepStaleRecord();
 
 // The page is done with the token when it leaves. A page that comes back from the back/forward
@@ -197,7 +207,7 @@ function screen(...children: (Node | null)[]): void {
 }
 
 function brandLink(): HTMLElement {
-  return h('a', { class: 'brand', href: '#/', 'aria-label': 'Little Lens, the ways in' }, owMark(26, 'Little Lens'));
+  return h('a', { class: 'brand', href: host ? '#/file' : '#/', 'aria-label': host ? "Little Lens, this world's first page" : 'Little Lens, the ways in' }, owMark(26, 'Little Lens'));
 }
 
 function top(name: string, sub: string): HTMLElement {
@@ -342,15 +352,78 @@ async function readMyWorlds(s: SignedIn): Promise<void> {
   });
 }
 
-function holdFile(w: FileWorld): void {
+function loadedFile(w: FileWorld): Loaded {
   const g = buildGraph(w.elements);
   const notes = leftOutNotes(g);
   if (w.unreadable > 0) notes.push(`${w.unreadable} ${w.unreadable === 1 ? 'file' : 'files'} could not be read.`);
+  return { reader: 'file', worldId: null, name: w.name, sub: host ? 'from your folder' : 'opened from a file', graph: g, degree: degrees(g), time: w.time, reading: null, notes, draughts: new Map(), bodies: w.elements, source: 'file', members: null, everyMark: true, messages: null };
+}
+
+function holdFile(w: FileWorld): void {
   dropRead();
-  loaded = { reader: 'file', worldId: null, name: w.name, sub: 'opened from a file', graph: g, degree: degrees(g), time: w.time, reading: null, notes, draughts: new Map(), bodies: w.elements, source: 'file', members: null, everyMark: true, messages: null };
+  loaded = loadedFile(w);
   filter = { type: null, q: '' };
   if (location.hash === '#/file') route();
   else location.hash = '#/file';
+}
+
+// -- The world a host hands over -------------------------------------------
+
+/** What a host answered: a line in a world's place, another world at its first page, or the same world read again. */
+function showHost(read: HostRead): void {
+  hostLine = read.state === 'said' ? read.line : null;
+  if (read.state === 'said') return route();
+  const another = hostWorld !== null && hostWorld !== read.world;
+  hostWorld = read.world;
+  if (another) {
+    holdFile(read.file);
+    return window.scrollTo(0, 0);
+  }
+  const next = loadedFile(read.file);
+  if (loaded) keepPlace(loaded, next);
+  loaded = next;
+  redrawInPlace();
+}
+
+/** The same world read again: the lens, where each web settled and where the person stood over it go on. */
+function keepPlace(was: Loaded, next: Loaded): void {
+  next.lens = was.lens;
+  next.cameras = was.cameras;
+  next.settled = new Map();
+  for (const lens of [null, ...lensChoices(was.graph).map((c) => c.id)]) {
+    const key = webKeyOf(was, lens);
+    const settled = was.settled?.get(key);
+    // A lens can keep other elements while the world's own are the same: each web is asked for itself.
+    if (settled && key === webKeyOf(next, lens) && sameWeb(throughLens(was, lens).graph, throughLens(next, lens).graph)) next.settled.set(key, settled);
+  }
+  next.gone = new Map(was.gone);
+  for (const [id, el] of was.graph.byId) next.gone.set(id, String(el.name || 'Untitled'));
+  for (const id of next.graph.byId.keys()) next.gone.delete(id);
+}
+
+/** The page at this address drawn again under the person: its scroll, and what held the keyboard, stay. */
+function redrawInPlace(): void {
+  const nameOf = (el: globalThis.Element) => `${el.tagName} ${el.getAttribute('href') ?? el.getAttribute('aria-label') ?? el.textContent}`;
+  const y = window.scrollY;
+  const listY = app.querySelector('.tlist')?.scrollTop ?? 0;
+  const on = app.contains(document.activeElement) ? document.activeElement : null;
+  const caret = on instanceof HTMLInputElement ? ([on.selectionStart, on.selectionEnd] as const) : null;
+  route();
+  const again = on && [...app.querySelectorAll<HTMLElement>('a, button, input, select, [tabindex]')].find((el) => nameOf(el) === nameOf(on));
+  again?.focus({ preventScroll: true });
+  if (caret && again instanceof HTMLInputElement) again.setSelectionRange(...caret);
+  const list = app.querySelector('.tlist');
+  if (list && listY) list.scrollTop = listY;
+  window.scrollTo(0, y);
+}
+
+/** Where a host's page may stand: its world's own addresses. Any other becomes the world's first page, in place. */
+function hostRoute(): Route {
+  const r = parseRoute(location.hash);
+  const known = (id: string) => !loaded || loaded.graph.byId.has(id) || !!loaded.gone?.has(id);
+  if (r.kind === 'file' && (r.elementId === null || known(r.elementId))) return r;
+  history.replaceState(null, '', '#/file');
+  return parseRoute('#/file');
 }
 
 function leftOutNotes(g: WorldGraph): string[] {
@@ -538,12 +611,22 @@ function matches(el: Element, q: string): boolean {
   return hay.includes(simpleCaseFold(q));
 }
 
+/** The world through a lens, and what that draws; no lens is the whole world. */
+function throughLens(l: Loaded, lens: string | null): { through: LensView | null; graph: WorldGraph } {
+  const through = lens ? lensView(l.graph, lens, l.time.now) : null;
+  // A lens that keeps nothing, or cannot be read, shows nothing: the pills and the search count none.
+  return { through, graph: through?.kind === 'ok' ? through.graph : through ? { ...l.graph, nodes: [], edges: [] } : l.graph };
+}
+
+/** Which web a settled layout and a camera are kept for: the lens, and the moment it was read at. */
+function webKeyOf(l: Loaded, lens: string | null): string {
+  return `${lens ?? ''}@${lens ? JSON.stringify(l.time.now ?? null) : ''}`;
+}
+
 function worldPage(l: Loaded, view: 'web' | 'list'): void {
   const choices = lensChoices(l.graph);
   if (l.lens && !choices.some((c) => c.id === l.lens)) l.lens = null;
-  const through = l.lens ? lensView(l.graph, l.lens, l.time.now) : null;
-  // A lens that keeps nothing, or cannot be read, shows nothing: the pills and the search count none.
-  const g = through?.kind === 'ok' ? through.graph : through ? { ...l.graph, nodes: [], edges: [] } : l.graph;
+  const { through, graph: g } = throughLens(l, l.lens ?? null);
   const degree = through?.kind === 'ok' ? degrees(g) : l.degree;
   const counts = new Map<ElementType, number>();
   for (const n of g.nodes) counts.set(n.type, (counts.get(n.type) ?? 0) + 1);
@@ -644,10 +727,10 @@ function worldPage(l: Loaded, view: 'web' | 'list'): void {
   );
   drawPills();
   if (empty) return;
-  const webKey = `${l.lens ?? ''}@${l.lens ? JSON.stringify(l.time.now ?? null) : ''}`;
+  const webKey = webKeyOf(l, l.lens ?? null);
   const kept = (l.settled ??= new Map());
   const cameras = (l.cameras ??= new Map());
-  if (view === 'web') web = mountWeb(body, { graph: g, degree, lit, onOpen: (id) => (location.hash = hrefOf(id)), zooms, settled: kept.get(webKey), onSettled: (s) => kept.set(webKey, s), camera: cameras.get(webKey), onCamera: (c) => cameras.set(webKey, c) });
+  if (view === 'web') web = mountWeb(body, { graph: g, degree, lit, onOpen: (id) => (location.hash = hrefOf(id)), zooms, settled: kept.get(webKey), onSettled: (s) => kept.set(webKey, s), camera: cameras.get(webKey), onCamera: (c) => cameras.set(webKey, c), keepSmall: host !== null });
   else drawList();
 }
 
@@ -808,6 +891,20 @@ function timeKey(l: Loaded): string {
 
 function elementPage(l: Loaded, id: string): void {
   const el = l.graph.byId.get(id);
+  const gone = el ? undefined : l.gone?.get(id);
+  if (gone !== undefined) {
+    screen(
+      top(l.name, l.sub),
+      h(
+        'main',
+        { class: 'closed' },
+        h('h1', {}, `${gone} is no longer here`),
+        h('p', {}, 'It was removed from your folder, or is now left out of this view.'),
+        h('a', { class: 'way', href: worldHash(l.reader, l.worldId) }, "Go to this world's first page"),
+      ),
+    );
+    return;
+  }
   if (!el) {
     // An element this world does not show here: the same door as a world that is closed. On a public
     // world read signed out, a member may hold it: Sign in comes back to it as their own world.
@@ -845,7 +942,7 @@ function elementPage(l: Loaded, id: string): void {
     top(l.name, l.sub),
     h('nav', { class: 'crumbs' }, h('a', { href: worldHash(l.reader, l.worldId) }, `← ${l.name}`), draughtWay, threadWay),
     // A file's pictures are never fetched: what a file names, the file's author chose.
-    h('main', { class: 'element' }, elementView({ graph: l.graph, degree: l.degree, element: el, hrefOf: (i) => worldHash(l.reader, l.worldId, i), pictures: l.reader === 'public' || l.reader === 'me', calendar: (l.reading ??= readTime(l.time, l.graph.nodes)).calendar, unit: l.time.unit })),
+    h('main', { class: 'element' }, elementView({ graph: l.graph, degree: l.degree, element: el, hrefOf: (i) => worldHash(l.reader, l.worldId, i), pictures: l.reader === 'public' || l.reader === 'me', calendar: (l.reading ??= readTime(l.time, l.graph.nodes)).calendar, unit: l.time.unit, hosted: host !== null })),
   );
   document.title = `${el.name || 'Untitled'} · Little Lens`;
 }
@@ -927,8 +1024,9 @@ function draughtPage(l: Loaded, id: string, at: number | null): void {
 
 function route(): void {
   if (exchanging) return;
-  const r: Route = parseRoute(location.hash);
+  const r: Route = host ? hostRoute() : parseRoute(location.hash);
   document.title = 'Little Lens · OnlyWorlds';
+  if (host && hostLine !== null) return screen(h('main', { class: 'closed' }, h('p', { class: 'said', role: 'status' }, hostLine)));
   if (r.kind !== 'world') dropRead();
   if (r.kind === 'home') {
     const line = notice;
@@ -1009,3 +1107,4 @@ async function start(): Promise<void> {
 
 watchPresses();
 void start();
+if (host) followHost(host, showHost, pressSettled);

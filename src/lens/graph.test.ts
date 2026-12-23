@@ -1,9 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { worldGraph } from '@onlyworlds/sdk';
-import { buildGraph, degrees, neighbourhood, type Element } from './graph';
+import { buildGraph, degrees, neighbourhood, sameWeb, type Element } from './graph';
 
 const id = (n: number) => `00000000-0000-7000-8000-${String(n).padStart(12, '0')}`;
 const el = (n: number, type: string, extra: Record<string, unknown> = {}): Element => ({ id: id(n), type, name: `E${n}`, ...extra }) as Element;
+
+describe('sameWeb', () => {
+  const web = (...els: Element[]) => buildGraph(els);
+  const was = web(el(1, 'character', { friends: [id(2), id(3)] }), el(2, 'character'), el(3, 'character'));
+  it('is the same while only what elements say, or the order of a list, changed', () => {
+    expect(sameWeb(was, web(el(1, 'character', { friends: [id(3), id(2)], name: 'New', description: 'x' }), el(2, 'character'), el(3, 'character')))).toBe(true);
+  });
+  it('is another once an element or a link came, went or moved to another field', () => {
+    expect(sameWeb(was, web(el(1, 'character', { friends: [id(2), id(3)] }), el(2, 'character'), el(3, 'character'), el(4, 'character')))).toBe(false);
+    expect(sameWeb(was, web(el(1, 'character', { friends: [id(2)] }), el(2, 'character'), el(3, 'character')))).toBe(false);
+    expect(sameWeb(was, web(el(1, 'character', { friends: [id(2)], rivals: [id(3)] }), el(2, 'character'), el(3, 'character')))).toBe(false);
+  });
+});
 
 describe('buildGraph', () => {
   it('draws the reader\'s edges: one per listed target, a repeat once at its first place, the declared x_ links too, never a text field', () => {
