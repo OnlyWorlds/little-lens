@@ -13,6 +13,7 @@
 import { held, nearest, panBy, toFrame, WHOLE, zoomAt, type Camera } from '../lens/camera';
 import type { WorldGraph } from '../lens/graph';
 import { fitted, IN_PLACE, layOut, settleApart, settleInput, type Placed, type Settled } from '../lens/layout';
+import { settle } from '../lens/settle';
 import { h, inkOf } from './dom';
 
 export const NAMED = 22;
@@ -31,6 +32,8 @@ export interface WebOptions {
   settled?: Settled;
   /** A large web has settled: the page keeps it, so coming back draws at once. */
   onSettled: (s: Settled) => void;
+  /** A small web is handed to `onSettled` too, so a world read again under the person draws where it stood. */
+  keepSmall?: boolean;
   /** Where the person stood when they left this web, when the page kept it. */
   camera?: Camera;
   /** The person moved: the page keeps where they stand, so coming back from an element lands there. */
@@ -114,6 +117,11 @@ export function mountWeb(host: HTMLElement, opts: WebOptions): WebHandle {
     if (large && !settled) {
       if (!stop) apart(w, h);
       return false;
+    }
+    if (!settled && opts.keepSmall) {
+      const { input, loose } = settleInput(opts.graph, opts.degree, w, h);
+      settled = { ids: input.ids, at: settle(input), loose };
+      opts.onSettled(settled);
     }
     const fit = settled ? fitted(settled, w, h) : layOut(opts.graph, opts.degree, w, h);
     placed = fit.placed;

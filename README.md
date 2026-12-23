@@ -11,6 +11,7 @@ Little Lens only reads. It never changes a world: to edit one, open it in [Atlas
 - **Sign in with OnlyWorlds**, for the worlds you own or have joined. It is offered only on little-lens.onlyworlds.com, the address OnlyWorlds sends you back to. Little Lens holds one sign-in in the page's memory and never stores it, so a reload asks you to sign in again. It removes the sign-in from your account when you sign out, and tries to when you leave the page. A sign-in left behind (a closed browser, a killed tab) ends by itself six hours after you signed in; until then it is listed under Account settings on onlyworlds.com, where you can remove it. It never makes keys on your account. Your worlds open at `#/me/<world id>`, read as your account reads them, through the same graph rules as any other world.
 - **Small worlds from the OnlyWorlds standard.** The worlds the standard's lens and charter profiles are tested on, each opened as its owner sees it (`#/std`). They are bundled with Little Lens at one release of the standard (`src/standard/worlds.json`, written by `scripts/standard-worlds.mjs` and never by hand; `npm run check:standard` fails if it differs by a byte from what the script writes from that release, and runs on every push), so opening one reaches nothing but this page.
 - **A link from another tool.** `#/open/<world id>`, or `#/open/<world id>/element/<element id>` for one element, is the address other tools and OnlyWorlds' Open with menus use. A world on your signed-in list opens as yours; any other is asked of OnlyWorlds without a key, and opens as a public world if it is one. If it is not, it opens as a signed-in address: signed out, that asks you to sign in and comes back to it. An element a public world does not show you offers the same sign-in, back to that element. The address is then replaced by the world's own, so Back never returns to it.
+- **Inside an app.** An app that shows this page can hand it the world it has open: `window.owHost`, an object with `world()` and `onLook(callback)`, put on the page before its code runs (`src/lens/host.ts` holds the shapes). Little Lens then shows that world and no other way in, and reads it again, in place, when the app says it may have changed. A page with no such object is the web tool described here.
 
 ## What it shows
 
@@ -32,6 +33,8 @@ npm test         # the unit tests
 npm run build    # dist/, served as static files
 npm run check:standard   # the bundled small worlds against their release
 ```
+
+A tag named `app-*` builds `little-lens-app.tar.gz`, the built page for an app to carry, and attaches it with its sha256 to a release of that tag (`scripts/app-archive.sh`, `.github/workflows/app.yml`).
 
 It uses [`@onlyworlds/sdk`](https://www.npmjs.com/package/@onlyworlds/sdk) for the schema, the world file reader and the marks, and [`d3-force`](https://github.com/d3/d3-force) for the layout.
 

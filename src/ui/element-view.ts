@@ -23,6 +23,8 @@ export interface ElementViewOptions {
   calendar?: WorldCalendar | null;
   /** The World's `time_basic_unit`, said with a date's step when no calendar speaks. */
   unit?: string | null;
+  /** The page runs in an app beside Atlas, on the folder open there: two lines say so. */
+  hosted?: boolean;
 }
 
 /**
@@ -42,7 +44,7 @@ function textOf(v: unknown): string | null {
 }
 
 /** A picture only from our own host; any other host is named and never asked for. */
-export function picture(url: unknown, load: boolean): HTMLElement | null {
+export function picture(url: unknown, load: boolean, hosted: boolean): HTMLElement | null {
   if (typeof url !== 'string' || url.trim() === '') return null;
   let u: URL;
   try {
@@ -50,6 +52,7 @@ export function picture(url: unknown, load: boolean): HTMLElement | null {
   } catch {
     return null;
   }
+  if (hosted) return h('p', { class: 'pic-off' }, "Pictures aren't shown here yet.");
   if (!load) return h('p', { class: 'pic-off' }, `A picture at ${u.hostname || 'another address'}, not loaded from a file.`);
   if (u.protocol === 'https:' && u.hostname === PICTURE_HOST) {
     return h('img', { class: 'pic', src: u.href, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' });
@@ -165,7 +168,7 @@ export function elementView(o: ElementViewOptions): HTMLElement {
     'section',
     { class: 'panel sheet' },
     h('h1', { class: 'ename' }, owMark(30, 'OnlyWorlds'), h('span', {}, el.name || 'Untitled')),
-    picture(el.image_url, o.pictures),
+    picture(el.image_url, o.pictures, !!o.hosted),
     isKnownOfStub(el) ? h('p', { class: 'note' }, 'Known of: only part of this element is known here. Its other fields are unknown, not empty.') : null,
     textOf(el.description)
       ? typeof el.description === 'string' && drawsField(el.type, 'description')
@@ -174,7 +177,7 @@ export function elementView(o: ElementViewOptions): HTMLElement {
       : null,
     h('dl', { class: 'fields' }, h('div', { class: 'frow' }, h('dt', {}, 'Type'), h('dd', { class: 'kind' }, typeIcon(el.type, 14), h('span', {}, kind))), ...fieldRows(o.graph, el, o.hrefOf, o.calendar ?? null, o.unit ?? null)),
     outside > 0 ? h('p', { class: 'note' }, `${outside} ${outside === 1 ? 'link goes' : 'links go'} to elements not shown here.`) : null,
-    h('p', { class: 'note' }, 'Little Lens only reads. To change this element, open it in Atlas or Lantern.'),
+    h('p', { class: 'note' }, `Little Lens only reads. To change this element, open it in ${o.hosted ? 'Atlas' : 'Atlas or Lantern'}.`),
   );
   const right = h(
     'section',

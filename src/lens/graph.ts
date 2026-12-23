@@ -177,6 +177,14 @@ export function degrees(g: WorldGraph): Map<string, number> {
   return d;
 }
 
+/** Whether two webs draw the same elements and the same links, whatever else their elements say. */
+export function sameWeb(a: WorldGraph, b: WorldGraph): boolean {
+  const parts = (g: WorldGraph) => [...g.nodes.map((n) => n.id), ...g.edges.map((e) => JSON.stringify([e.source, e.field, e.target]))].sort();
+  const x = parts(a);
+  const y = parts(b);
+  return x.length === y.length && x.every((p, i) => p === y[i]);
+}
+
 /** One element's neighbourhood: what it links to and what links to it, each element once per side. */
 export function neighbourhood(g: WorldGraph, id: string): { out: Element[]; in: Element[] } {
   const outIds = new Set<string>();
