@@ -107,7 +107,9 @@ export function parseDraught(body: unknown, worldId: string, characterId: string
     if (r) rows.push(r);
   }
   const cut: Record<string, number> = {};
-  if (isObj(body.cut)) for (const [k, n] of Object.entries(body.cut)) if (typeof n === 'number' && n > 0) cut[k] = n;
+  // A part nobody asked for is not cut by the budget: keel counts the messages it kept back there too.
+  const asked = (k: string) => served.size === 0 || served.has(k);
+  if (isObj(body.cut)) for (const [k, n] of Object.entries(body.cut)) if (typeof n === 'number' && n > 0 && asked(k)) cut[k] = n;
   // keel names the rung the packet was built through; an older keel with no `reader` is told by
   // the roster it leaves out for the public.
   const publicReader = typeof body.reader === 'string' ? body.reader === 'public' : !served.has('roster');

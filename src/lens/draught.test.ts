@@ -66,6 +66,9 @@ describe('the draught packet', () => {
 
   it('counts what the budget left out', () => {
     expect(cutCount(parseDraught(packet(300, {}, { cut: { names: 5, sheet: 7, junk: 'x' } }), W, C))).toBe(12);
+    // messages were not asked for: their count is no budget's cut, and the two moments still compare
+    expect(cutCount(parseDraught(packet(300, {}, { cut: { messages: 3 } }), W, C))).toBe(0);
+    expect(cutCount(parseDraught(packet(300, {}, { cut: { names: 5, messages: 3 } }), W, C))).toBe(5);
   });
 });
 
