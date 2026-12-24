@@ -7,6 +7,7 @@
 import type { ElementType } from '@onlyworlds/sdk';
 import { binColumns, columnCount, columnOf, datedUpTo, dateWordOf, momentOf, stepToDate, stepWords, tickWords, type Column, type Dated, type TimeReading, type WorldTime } from '../lens/time';
 import { clear, h, inkOf, singularWord, svg, typeIcon } from './dom';
+import { ownDrags } from './own-drags';
 
 export interface TimeHandle {
   /** The address moved to another moment (Back, Forward, a link): redraw for it. */
@@ -249,6 +250,7 @@ export function mountTime(host: HTMLElement, o: TimeViewOptions): TimeHandle {
 
   const xIn = (e: PointerEvent) => e.clientX - strip.getBoundingClientRect().left;
   let dragging = false;
+  ownDrags(strip);
   strip.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     dragging = true;

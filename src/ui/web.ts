@@ -15,6 +15,7 @@ import type { WorldGraph } from '../lens/graph';
 import { fitted, IN_PLACE, layOut, settleApart, settleInput, type Placed, type Settled } from '../lens/layout';
 import { settle } from '../lens/settle';
 import { h, inkOf } from './dom';
+import { ownDrags } from './own-drags';
 
 export const NAMED = 22;
 /** The most names drawn once a person has come nearer. */
@@ -335,6 +336,8 @@ export function mountWeb(host: HTMLElement, opts: WebOptions): WebHandle {
     const [a, b] = [...down.values()];
     return { apart: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as [number, number] };
   };
+  // Nearer, a finger moves the web; the whole of it lets the page scroll past.
+  ownDrags(canvas, () => camera.near > 1);
   canvas.addEventListener('pointerdown', (ev) => {
     // A first pointer going down means no other is: one whose end never came is let go.
     if (ev.isPrimary) {

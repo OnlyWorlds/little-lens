@@ -80,6 +80,8 @@ button{font:inherit;color:inherit}
 .time{margin-top:12px}
 .trange{margin:0 0 12px;color:var(--muted);font-size:14px}
 .strip{position:relative;border:1px solid var(--line);border-radius:10px;background:#05080c;touch-action:none;cursor:pointer;user-select:none}
+/* The marks are drawn anew under a finger that drags: the touch belongs to the strip, not to a mark that goes (own-drags.ts). */
+.strip svg{pointer-events:none}
 .tsvg{display:block}
 .taxis{stroke:var(--line)}
 .ttick{stroke:#3a4a5e}
