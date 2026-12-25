@@ -47,6 +47,8 @@ interface Loaded {
   reading: TimeReading | null;
   /** Lines under the counts: what was left out and why, files that would not read. */
   notes: string[];
+  /** A part of it could not be read: nothing is then said not to be there. */
+  unread?: boolean;
   /**
    * Draughts read in this world, by Character and moment, in memory only: they go with the world
    * (another world, sign-out, the sign-in ending), so a signed-in packet never outlives its sign-in.
@@ -352,16 +354,23 @@ async function readMyWorlds(s: SignedIn): Promise<void> {
   });
 }
 
-function loadedFile(w: FileWorld): Loaded {
-  const g = buildGraph(w.elements);
-  const notes = leftOutNotes(g);
-  if (w.unreadable > 0) notes.push(`${w.unreadable} ${w.unreadable === 1 ? 'file' : 'files'} could not be read.`);
-  return { reader: 'file', worldId: null, name: w.name, sub: host ? 'from your folder' : 'opened from a file', graph: g, degree: degrees(g), time: w.time, reading: null, notes, draughts: new Map(), bodies: w.elements, source: 'file', members: null, everyMark: true, messages: null };
+/** What of a file or a folder could not be read, or null. */
+function unreadWords(files: number, folders: number): string | null {
+  const what = ([[files, 'file'], [folders, 'folder']] as const).flatMap(([n, one]) => (n ? [`${n.toLocaleString('en-US')} ${one}${n === 1 ? '' : 's'}`] : []));
+  return what.length ? `${what.join(' and ')} could not be read.` : null;
 }
 
-function holdFile(w: FileWorld): void {
+function loadedFile(w: FileWorld, unlisted = 0): Loaded {
+  const g = buildGraph(w.elements);
+  const notes = leftOutNotes(g);
+  const unread = unreadWords(w.unreadable, unlisted);
+  if (unread) notes.push(unread);
+  return { reader: 'file', worldId: null, name: w.name, sub: host ? 'from your folder' : 'opened from a file', graph: g, degree: degrees(g), time: w.time, reading: null, notes, unread: unread !== null, draughts: new Map(), bodies: w.elements, source: 'file', members: null, everyMark: true, messages: null };
+}
+
+function holdFile(w: FileWorld, unlisted = 0): void {
   dropRead();
-  loaded = loadedFile(w);
+  loaded = loadedFile(w, unlisted);
   filter = { type: null, q: '' };
   if (location.hash === '#/file') route();
   else location.hash = '#/file';
@@ -376,10 +385,10 @@ function showHost(read: HostRead): void {
   const another = hostWorld !== null && hostWorld !== read.world;
   hostWorld = read.world;
   if (another) {
-    holdFile(read.file);
+    holdFile(read.file, read.unlisted);
     return window.scrollTo(0, 0);
   }
-  const next = loadedFile(read.file);
+  const next = loadedFile(read.file, read.unlisted);
   if (loaded) keepPlace(loaded, next);
   loaded = next;
   redrawInPlace();
@@ -722,7 +731,7 @@ function worldPage(l: Loaded, view: 'web' | 'list'): void {
         ? h('p', { class: 'aids' }, 'Read first: ', ...g.aids.flatMap((a, i) => [i ? ' · ' : '', h('a', { href: hrefOf(a.id) }, String(a.name || 'Untitled'))]))
         : null,
       h('div', { class: 'meta' }, lens, lensLine ? null : tally, ...l.notes.map((n) => h('span', { class: 'leftout' }, n)), zooms),
-      lensLine ? h('p', { class: 'empty' }, lensLine) : empty ? h('p', { class: 'empty' }, 'Nothing to draw: this world has no elements Little Lens draws on its web.') : body,
+      lensLine ? h('p', { class: 'empty' }, lensLine) : empty ? h('p', { class: 'empty' }, l.unread ? 'Nothing to draw in what could be read.' : 'Nothing to draw: this world has no elements Little Lens draws on its web.') : body,
     ),
   );
   drawPills();

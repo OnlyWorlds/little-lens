@@ -100,7 +100,7 @@ async function hosted(next, viewport = { width: 1200, height: 800 }) {
     window.owHost = {
       world: async () => {
         const a = await window.__ask();
-        return a && Array.isArray(a.files) ? { ...a, files: a.files.map(([path, body]) => ({ path, bytes: enc.encode(typeof body === 'string' ? body : JSON.stringify(body)) })) } : a;
+        return a && Array.isArray(a.files) ? { ...a, files: a.files.map(([path, body]) => ({ path, bytes: body === null ? null : enc.encode(typeof body === 'string' ? body : JSON.stringify(body)) })) } : a;
       },
       onLook: (cb) => (window.__look = cb),
     };
@@ -346,6 +346,44 @@ async function withNone(base) {
   return { out, errors, asks };
 }
 
+/** A folder that could not be listed and a file another program holds: what was there stays, or is said to be unread. */
+async function partRead() {
+  const all = world('Salt Coast');
+  const without = (type) => all.filter(([path]) => !path.startsWith(`elements/${type}/`));
+  const part = (files, unlisted) => ({ ...open('a', files), unlisted });
+  const { page, host, look } = await hosted(open('a', all));
+  await page.goto(`${app.base}/#/file/e/${id(1)}`);
+  await seen(page, '.ename', 'Ada Vane');
+  await look(part(without('character'), ['elements/character']));
+  await quiet(page);
+  is('part read: the element of an unlisted folder stays', await text(page, '.ename'), 'Ada Vane');
+  await page.goto(`${app.base}/#/file`);
+  await page.waitForSelector('.tally');
+  await look(open('a', all.map(([path, body]) => [path, path.includes(id(10)) ? null : body])));
+  await quiet(page);
+  is('part read: nothing of the world is missing', await text(page, '.tally'), '7 elements · 8 links');
+  is('part read: and nothing is said to be', await page.locator('.leftout:has-text("could not be read")').count(), 0);
+  await look(open('a', without('character')));
+  check('part read: listed again without them, they are gone', await seen(page, '.tally', '2 elements'), await text(page, '.tally'));
+  is('part read: no error', host.errors.join(' | '), '');
+  await page.close();
+
+  const first = await hosted(part(without('character'), ['elements/character', 'spatial/pin']));
+  await first.page.goto(`${app.base}/`);
+  await first.page.waitForSelector('.tally');
+  is('part read: a first reading says the folder', (await first.page.locator('.leftout').allTextContents()).join('|'), '1 folder could not be read.');
+  await first.look(part([['world.json', { id: W, name: 'Salt Coast' }]], ['elements']));
+  await quiet(first.page);
+  check('part read: what it had stays then too', (await text(first.page, '.tally')).startsWith('2 elements'), await text(first.page, '.tally'));
+  await first.page.close();
+
+  const empty = await hosted(part([['world.json', { id: W, name: 'Salt Coast' }]], ['elements']));
+  await empty.page.goto(`${app.base}/`);
+  check('part read: an empty reading does not say the world is empty', await seen(empty.page, '.empty', 'Nothing to draw in what could be read.'), await text(empty.page, 'main'));
+  is('part read: no error on a first reading', [...first.host.errors, ...empty.host.errors].join(' | '), '');
+  await empty.page.close();
+}
+
 async function noHost() {
   const { out, errors, asks } = await withNone(web.base);
   const page = (at) => out.find((o) => o.at === at);
@@ -364,7 +402,7 @@ async function noHost() {
   }
 }
 
-for (const [name, run] of [['the world', theWorld], ['the large world', theLargeWorld], ['no host', noHost]]) {
+for (const [name, run] of [['the world', theWorld], ['the large world', theLargeWorld], ['a part read', partRead], ['no host', noHost]]) {
   await run().catch((e) => fail(`${name} stopped: ${String(e.message).split('\n').slice(0, 3).join(' ')}`));
 }
 await browser.close();
