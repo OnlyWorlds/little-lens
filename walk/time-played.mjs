@@ -42,7 +42,7 @@ const worlds = {
     },
   },
   [CAL_W]: {
-    world: { id: CAL_W, name: 'Calendar Isle', time_basic_unit: 'day', time_range_current: null, counts: { types: { construct: 1, event: 3 } } },
+    world: { id: CAL_W, name: 'Calendar Isle', time_basic_unit: 'day', time_range_current: 0, counts: { types: { construct: 1, event: 3 } } },
     els: {
       construct: [{ id: id(20), name: 'The Reckoning', supertype: 'calendar', atlas_calendar: CAL }],
       event: [
@@ -190,7 +190,7 @@ for (const [label, viewport] of [['desk', { width: 1440, height: 900 }], ['390',
   await page.waitForFunction(() => document.querySelector('.strip')?.getAttribute('aria-valuenow') !== '5000', null, { timeout: 8000 }).catch(() => {});
   check(`${label} a malformed moment is none`, (await page.getAttribute('.strip', 'aria-valuenow')) === '300');
 
-  // A calendar world, no now. (WebKit answers a goto that changes only the hash before the old world's strip has gone.)
+  // A calendar world, its clock at 0 as a world holds it that nobody ever set: no now. (WebKit answers a goto that changes only the hash before the old world's strip has gone.)
   const oldStrip = await page.$('.strip');
   await page.goto(`${base}/#/w/${CAL_W}/time`);
   await page.waitForFunction((el) => !el.isConnected, oldStrip);

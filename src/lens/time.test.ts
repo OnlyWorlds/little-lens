@@ -134,6 +134,13 @@ describe('T4, the world\'s now', () => {
     expect(timeOfWorldFile({ time_current: null, time_range_current: 9 }).now).toBe(9);
     expect(timeOfWorldFile({}).now).toBeNull();
   });
+
+  it('a 0 is a now nobody set, and the other name of the setting is read then', () => {
+    expect(timeOfWorldBody({ time_range_current: 0, time_basic_unit: 'year' })).toEqual({ unit: 'year', now: null });
+    expect(timeOfWorldFile({ time_current: 0 }).now).toBeNull();
+    expect(timeOfWorldFile({ time_current: 0, time_range_current: 9 }).now).toBe(9);
+    expect(timeOfWorldFile({ time_current: -4 }).now).toBe(-4);
+  });
 });
 
 describe('T6, the moment in the address', () => {

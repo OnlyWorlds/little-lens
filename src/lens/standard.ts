@@ -6,7 +6,7 @@
  * hidden, so every reader here leaves them out and counts them.
  */
 
-import type { OwMessageMember } from '@onlyworlds/sdk';
+import { worldNow, type OwMessageMember } from '@onlyworlds/sdk';
 import type { Element } from './graph';
 import type { WorldTime } from './time';
 
@@ -59,7 +59,7 @@ export async function openStandard(id: string): Promise<OpenedStandard | null> {
   const bodies = world.elements.map((e) => (hidden.has(e.id) ? { ...e, hidden: true } : { ...e }));
   const time: WorldTime = {
     unit: typeof world.time_basic_unit === 'string' && world.time_basic_unit.trim() !== '' ? world.time_basic_unit : null,
-    now: Number.isInteger(world.now) ? (world.now as number) : null,
+    now: worldNow({ time_current: world.now }),
     calendarNamed: (world as unknown as Record<string, unknown>).x_calendar,
   };
   return { world, serial: f.serial, bodies, time, members: Array.isArray(world.members) ? world.members : null };

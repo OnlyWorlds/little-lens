@@ -4,7 +4,7 @@
  * address holds. Pure: the strip draws from what this returns.
  */
 
-import { DATE_FIELD, approxYearLength, dateOf, formatMidLabel, formatStep, formatYearLabel, simpleCaseFold, speakingCalendar, WORLD_CALENDAR_KEY, type WorldCalendar } from '@onlyworlds/sdk';
+import { DATE_FIELD, approxYearLength, dateOf, formatMidLabel, formatStep, formatYearLabel, simpleCaseFold, speakingCalendar, WORLD_CALENDAR_KEY, worldNow, type WorldCalendar } from '@onlyworlds/sdk';
 import { isKnownOfStub, type Element } from './graph';
 
 /** The world's own time words: its unit (free text, as written) and its now, each when it has one. */
@@ -30,17 +30,16 @@ function unitOf(v: unknown): string | null {
   return typeof v === 'string' && v.trim() !== '' ? v : null;
 }
 
-/** The world GET's fields: `time_range_current` is the now when it is a whole number. */
+/** The world GET's fields. The now is the SDK's `worldNow`: a 0 is what a world holds that nobody ever set, so it is none. */
 export function timeOfWorldBody(body: Record<string, unknown> | null | undefined): WorldTime {
   if (!body || typeof body !== 'object') return NO_TIME;
-  return { unit: unitOf(body.time_basic_unit), now: Number.isInteger(body.time_range_current) ? (body.time_range_current as number) : null, calendarNamed: namedCalendar(body) };
+  return { unit: unitOf(body.time_basic_unit), now: worldNow(body), calendarNamed: namedCalendar(body) };
 }
 
-/** A world file's or folder's `world.json`: readers prefer `time_current`, then `time_range_current`. */
+/** A world file's or folder's `world.json`: `time_current` first, then `time_range_current`, by the same reader. */
 export function timeOfWorldFile(world: Record<string, unknown> | null | undefined): WorldTime {
   if (!world || typeof world !== 'object') return NO_TIME;
-  const now = Number.isInteger(world.time_current) ? (world.time_current as number) : Number.isInteger(world.time_range_current) ? (world.time_range_current as number) : null;
-  return { unit: unitOf(world.time_basic_unit), now, calendarNamed: namedCalendar(world) };
+  return { unit: unitOf(world.time_basic_unit), now: worldNow(world), calendarNamed: namedCalendar(world) };
 }
 
 /** The word a row says before its date, by the field it was read from. */
