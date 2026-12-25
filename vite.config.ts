@@ -11,6 +11,8 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     sourcemap: false,
+    // The licences of the packages whose code is in the scripts go wherever the page goes (the icons': public/licenses-icons.txt).
+    license: { fileName: 'licenses.txt' },
   },
   test: {
     include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'],
