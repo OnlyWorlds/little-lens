@@ -356,7 +356,7 @@ async function partRead() {
   await seen(page, '.ename', 'Ada Vane');
   await look(part(without('character'), ['elements/character']));
   await quiet(page);
-  is('part read: the element of an unlisted folder stays', await text(page, '.ename'), 'Ada Vane');
+  check('part read: the element of an unlisted folder stays', (await page.locator('.ename').allTextContents()).join() === 'Ada Vane', await text(page, 'main'));
   await page.goto(`${app.base}/#/file`);
   await page.waitForSelector('.tally');
   await look(open('a', all.map(([path, body]) => [path, path.includes(id(10)) ? null : body])));

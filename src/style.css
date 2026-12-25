@@ -1,5 +1,5 @@
 /* The old tool's look on a black ground (Seethe's screens, 2026-10-26), the house tokens. */
-:root{--bg:#000;--surf:#0b0f14;--surf2:#10161d;--line:#243040;--text:#e2e8f0;--muted:#94a3b8;--accent:#22d3ee;--brand:#37c1f0;--ink:#94a3b8}
+:root{color-scheme:dark;--bg:#000;--surf:#0b0f14;--surf2:#10161d;--line:#243040;--text:#e2e8f0;--muted:#94a3b8;--accent:#22d3ee;--brand:#37c1f0;--ink:#94a3b8}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 a{color:var(--accent)}
