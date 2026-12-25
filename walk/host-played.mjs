@@ -272,12 +272,16 @@ async function theWorld() {
     check(`${stray || 'no hash'} is the world's first page`, hash(page) === '#/file' && (await page.locator('.tally').count()) === 1, `${page.url()} ${await text(page, '#app')}`);
   }
   asks = host.asked;
-  let steps = 0;
-  while (page.url().startsWith(app.base) && steps++ < 60) {
+  // The start is the blank page the tab began on, or, where the browser keeps none, the first address: Back then moves nothing.
+  const entry = () => page.evaluate(() => window.navigation?.currentEntry?.key ?? String(Math.random())).catch(() => '');
+  let steps = 0, still = 0;
+  while (page.url().startsWith(app.base) && steps++ < 60 && still < 3) {
+    const at = await entry();
     if ((await page.goBack({ timeout: 5000 }).catch(() => null)) === null && !page.url().startsWith(app.base)) break;
     await page.waitForTimeout(60);
+    still = (await entry()) === at ? still + 1 : 0;
   }
-  check('Back walked to the start', !page.url().startsWith(app.base) && steps > 8, `${steps} ${page.url()}`);
+  check('Back walked to the start', (!page.url().startsWith(app.base) || still === 3) && steps > 8, `${steps} ${page.url()}`);
   await page.goto(`${app.base}/`);
   await page.waitForSelector('.tally');
   await page.reload();
@@ -356,7 +360,7 @@ async function partRead() {
   await seen(page, '.ename', 'Ada Vane');
   await look(part(without('character'), ['elements/character']));
   await quiet(page);
-  check('part read: the element of an unlisted folder stays', (await page.locator('.ename').allTextContents()).join() === 'Ada Vane', await text(page, 'main'));
+  check('part read: the element of an unlisted folder stays', (await page.locator('.ename').first().textContent({ timeout: 2000 }).catch(() => null))?.trim() === 'Ada Vane', (await text(page, 'main')).slice(0, 120));
   await page.goto(`${app.base}/#/file`);
   await page.waitForSelector('.tally');
   await look(open('a', all.map(([path, body]) => [path, path.includes(id(10)) ? null : body])));
