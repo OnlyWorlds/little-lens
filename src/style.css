@@ -27,6 +27,8 @@ button{font:inherit;color:inherit}
 .mrole{flex:none;color:var(--muted);font-weight:400;font-size:13px}
 .ways .or{margin:10px 0 0;color:var(--muted);font-size:13px}
 .ways .only{margin:14px 0 0;color:var(--muted);font-size:13px}
+.ways .only a{color:var(--accent)}
+.ways .stays{margin:-4px 0 0;color:var(--muted);font-size:13px}
 .said{min-height:1.5em;margin:4px 0 0;color:var(--muted);font-size:14px}
 
 /* The header */
