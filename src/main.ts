@@ -250,7 +250,7 @@ function waysIn(line: string | null = null): void {
       { class: 'ways' },
       owMark(60, 'OnlyWorlds'),
       h('h1', {}, 'Little Lens'),
-      h('p', { class: 'tag' }, 'look at a world through a lens'),
+      h('p', { class: 'tag' }, 'See how the Characters, Locations and Events of a novel, a campaign or a game are linked.'),
       session ? yourWorlds(session) : signInWay(said),
       h('button', { class: 'way', type: 'button', onclick: () => fileInput.click() }, 'Open a world file'),
       h('button', { class: 'way', type: 'button', onclick: () => folderInput.click() }, 'Open a world folder'),
