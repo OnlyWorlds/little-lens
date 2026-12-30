@@ -35,7 +35,7 @@ describe("the standard's The Post, read by the profile", () => {
     const lamps = fromLine(r, byName('On the lamps'));
     expect(lamps.status).toBe('verified');
     expect(lamps.text).toBe(`From ${lamps.verified!.name}`);
-    expect(fromLine(r, byName('Notes to self'))).toMatchObject({ status: 'mismatch', verified: null, text: 'Claims to be from Ada Venn, written with the key of Dov Marr' });
+    expect(fromLine(r, byName('Notes to self'))).toMatchObject({ status: 'mismatch', verified: null, text: "Claims to be from Ada Venn, written by Dov Marr's key" });
   });
 
   it("says who has read it from the reader's own mark", () => {
@@ -146,13 +146,31 @@ describe('what can be checked', () => {
   it('G13: a room card names the sender; a hidden or proposed Character never does', () => {
     const card = char('c', 'Card', { x_room_of: 'w', supertype: 'Member' });
     const r = readMessages([card, char('h', 'Secret', { hidden: true }), char('q', 'Maybe', { x_review_proposed: { by: 'x' } }), msg('m', { narrator: 'c', characters: ['h', 'q'] })], 'file', null, true);
-    expect(fromLine(r, r.messages[0]).text).toBe('Claims to be from Card');
+    expect(fromLine(r, r.messages[0]).text).toBe('From Card (not confirmed)');
     expect(toLine(r, r.messages[0])).toBe('To someone not shown here');
+  });
+
+  it('a sender nobody can confirm: the plain name, what is missing, and the key that wrote it as text of its own', () => {
+    const cast = [char('a', 'Ravi'), char('b', 'Mara')];
+    const row = (kind: string, name: string | null) => [{ id: 'k', character: null, kind, name }];
+    const says = (members: Parameters<typeof readMessages>[2], x: object = {}) => {
+      const r = readMessages([...cast, msg('m', { narrator: 'a', created_by: 'k', ...x })], 'me', members, true);
+      return fromLine(r, r.messages[0]);
+    };
+    expect(says(row('agent', 'Wren')).text).toBe('From Ravi (not confirmed), written by the AI seat "Wren"');
+    // The name a key was given can be the very name it claims: it is never a sender, and never drawn as one.
+    const posing = says(row('agent', 'Ravi'));
+    expect(posing.verified).toBeNull();
+    expect(posing.parts.filter((p) => typeof p !== 'string')).toEqual([{ name: 'Ravi' }]);
+    expect(says(row('person', null)).text).toBe('From Ravi (not confirmed), written by a member');
+    expect(says([{ id: 'k', character: 'b' }]).text).toBe("Claims to be from Ravi, written by Mara's key");
+    expect(says([{ id: 'k', character: 'a' }])).toMatchObject({ text: 'From Ravi', verified: { id: 'a', name: 'Ravi' } });
+    expect(says(row('agent', 'Wren'), { narrator: null }).text).toBe('From nobody');
   });
 
   it('G12: names and text lose bidirectional and control characters', () => {
     const r = readMessages([char('a', '‮Mara\u0085'), msg('m', { narrator: 'a' })], 'file', null, true);
-    expect(fromLine(r, r.messages[0]).text).toBe('Claims to be from Mara');
+    expect(fromLine(r, r.messages[0]).text).toBe('From Mara (not confirmed)');
     expect(plainText('a‮b⁦c\u0007d\te\nf\u0000\u009B؜')).toBe('abcd\te\nf');
   });
 });

@@ -269,7 +269,7 @@ await runCase(1, 'small worlds', async () => {
   const lamps = msgs.find((m) => m.subject === 'On the lamps');
   check('a proved sender is a bold link', !!lamps && lamps.from === 'From Dov Marr' && lamps.fromLinkBold && lamps.fromLink === `#/std/${POST}/e/${STD(0x32)}`, JSON.stringify(lamps));
   const notes = msgs.find((m) => m.subject === 'Notes to self');
-  check('the mismatch is worded', !!notes && notes.from === 'Claims to be from Ada Venn, written with the key of Dov Marr', notes?.from);
+  check('the mismatch is worded', !!notes && notes.from === "Claims to be from Ada Venn, written by Dov Marr's key", notes?.from);
   check('a claimed sender is not bold', !!notes && !notes.fromBold && notes.fromLink === null);
   check('a "Read by Ada Venn" line is shown', msgs.some((m) => m.read !== null && m.read.includes('Read by Ada Venn')), JSON.stringify(msgs.map((m) => m.read)));
   check('a "Not yet by Ada Venn" line is shown', msgs.some((m) => m.read !== null && m.read.includes('Not yet by Ada Venn')), JSON.stringify(msgs.map((m) => m.read)));
@@ -350,13 +350,13 @@ await runCase(2, 'world file', async () => {
   const P = v.threads.find((t) => t.msgs[0]?.subject === 'Maybe later');
   check('the proposed one says "Proposed, not yet reviewed"', !!P && P.msgs[0].flags.includes('Proposed, not yet reviewed') && P.msgs[0].proposedClass, JSON.stringify(P?.msgs[0]));
   check('the proposed one has no Read line even with a mark naming it', !!P && P.msgs[0].read === null, P?.msgs[0].read);
-  check('the proposed one\'s sender is not bold', !!P && !P.msgs[0].fromBold && P.msgs[0].from === 'Claims to be from Ada Venn', JSON.stringify(P?.msgs[0]));
-  check('the proposed row says so first', (v.list.rows.find((r) => r.subject === 'Maybe later')?.meta ?? '').includes('Proposed, not yet reviewed · Claims to be from Ada Venn'), v.list.rows.find((r) => r.subject === 'Maybe later')?.meta);
+  check('the proposed one\'s sender is not bold', !!P && !P.msgs[0].fromBold && P.msgs[0].from === 'From Ada Venn (not confirmed)', JSON.stringify(P?.msgs[0]));
+  check('the proposed row says so first', (v.list.rows.find((r) => r.subject === 'Maybe later')?.meta ?? '').includes('Proposed, not yet reviewed · From Ada Venn (not confirmed)'), v.list.rows.find((r) => r.subject === 'Maybe later')?.meta);
   const R = v.threads.find((t) => t.msgs[0]?.subject === 'Room line');
   check('the room line says "A line in a room"', !!R && R.msgs[0].flags.includes('A line in a room'), JSON.stringify(R?.msgs[0]));
   check('the hidden one is absent (subject and body)', v.threads.every((t) => !t.text.includes('Hidden root') && !t.text.includes('HIDDEN BODY TEXT')) && !v.listText.includes('Hidden root') && !v.listText.includes('HIDDEN BODY TEXT'));
   const all = allMsgs(v);
-  check('every sender is a claim (a file has no members list)', all.every((m) => m.from.startsWith('Claims to be from ') && !m.fromBold && m.fromLink === null), JSON.stringify(all.map((m) => m.from)));
+  check('every sender is a claim (a file has no members list)', all.every((m) => /^From .* \(not confirmed\)/.test(m.from) && !m.fromBold && m.fromLink === null), JSON.stringify(all.map((m) => m.from)));
   check('the read line counts the mark', T?.msgs[0].read === 'Read by Bram Hale', T?.msgs[0].read);
   check('a recipient who has not read it is named', T?.msgs[1].read === 'Not yet by Ada Venn', T?.msgs[1].read);
   const C = v.threads.find((t) => t.msgs[0]?.subject === 'Chain root');
@@ -423,7 +423,7 @@ await runCase(3, 'public world', async () => {
   const texts = [v.listText, ...v.threads.map((t) => t.text)];
   check('no "Read by" anywhere although a Read relation exists', texts.every((t) => !t.includes('Read by') && !t.includes('Not yet by')) && allMsgs(v).every((m) => m.read === null));
   check('no "To everyone" anywhere', texts.every((t) => !t.includes('To everyone')) && allMsgs(v).every((m) => !m.to.includes('To everyone')));
-  check('no sender is proved keyless', allMsgs(v).every((m) => !m.fromBold && m.fromLink === null && m.from.startsWith('Claims to be from ')), JSON.stringify(allMsgs(v).map((m) => m.from)));
+  check('no sender is proved keyless', allMsgs(v).every((m) => !m.fromBold && m.fromLink === null && /^From .* \(not confirmed\)/.test(m.from)), JSON.stringify(allMsgs(v).map((m) => m.from)));
   await page.screenshot({ path: shot('desk-3-public-conversation') });
 
   // A public world with no messages: no tab, and its address is closed.

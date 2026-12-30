@@ -776,7 +776,7 @@ function checkLineOf(l: Loaded): string | null {
   if (!r.marksCount) return 'Read marks cannot be checked here, so none is shown.';
   if (l.source !== 'me') return null;
   const lines = [];
-  if (r.unplayedHand) lines.push(`A message written with a key whose holder plays no Character${r.everyMark ? '' : ' you can see'} says only who it claims to be from.`);
+  if (r.unplayedHand) lines.push(`A message written with a key that plays no Character${r.everyMark ? '' : ' you can see'} stands as not confirmed.`);
   if (!r.everyMark) lines.push('Read marks you cannot see are not counted, so only who has read a message is shown.');
   return lines.length ? lines.join(' ') : null;
 }

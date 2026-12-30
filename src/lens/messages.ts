@@ -5,7 +5,7 @@
  * shows. A hidden message is shown nowhere: it is counted, never named.
  */
 
-import { editedBy, handsOnAsProposed, hasUnseenRecipients, isMessage, isNote, isToEveryone, proposedMarkOf, readMarkOf, recipientsOf, senderStatus, simpleCaseFold, threadOf, type OwMessageMember, type OwSenderStatus } from '@onlyworlds/sdk';
+import { editedBy, handsOnAsProposed, hasUnseenRecipients, isMessage, isNote, isToEveryone, proposedMarkOf, readMarkOf, recipientsOf, senderLine, senderStatus, simpleCaseFold, threadOf, type OwMessageMember, type OwSenderStatus } from '@onlyworlds/sdk';
 import { isHidden, isRoomish, type Element } from './graph';
 
 /** Where the bodies came from decides what can be checked: hands, marks, "everyone". */
@@ -288,18 +288,18 @@ export interface FromLine {
 
 export function fromLine(r: MessageReading, m: Element): FromLine {
   const s = senderStatus(m, r.members);
-  let parts: Line;
+  // The standard's own words (`senderLine`). A Character is named as everywhere here; the name of the key that
+  // wrote it was typed by whoever made it, so it is plain text and never a sender.
+  let parts: Line = senderLine(m, r.members).map((p) => (p.kind === 'character' ? nameIn(r, p.value) : p.value));
+  if (typeof parts[0] === 'string') parts[0] = parts[0].charAt(0).toUpperCase() + parts[0].slice(1);
   let verified: FromLine['verified'] = null;
-  if (s.status === 'verified' && s.claimed !== null) {
+  if (s.status === 'verified' && s.claimed !== null && !isProposedMessage(m)) {
     const name = nameIn(r, s.claimed);
-    if (typeof name !== 'string' && !isProposedMessage(m)) {
+    if (typeof name !== 'string') {
       verified = { id: s.claimed, name: name.name };
-      parts = ['From ', { name: name.name, proved: true }];
-    } else parts = ['From ', name];
-  } else if (s.status === 'mismatch') {
-    parts = ['Claims to be from ', nameIn(r, s.claimed), ', written with the key of ', nameIn(r, s.writtenBy)];
-  } else if (s.status === 'unseen') parts = ['From someone you cannot see'];
-  else parts = s.claimed === null ? ['From nobody'] : ['Claims to be from ', nameIn(r, s.claimed)];
+      parts = parts.map((p) => (typeof p === 'string' ? p : { name: p.name, proved: true as const }));
+    }
+  }
   const e = editedBy(m, r.members);
   if (e.edited) parts.push(...(e.by !== null && r.names.has(e.by) ? [' · edited by ', nameIn(r, e.by)] : [' · edited by another hand']));
   return { status: s.status, verified, parts, text: lineText(parts) };

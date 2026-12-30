@@ -537,13 +537,13 @@ async function leftRevoke(tag, page, keel, token, how) {
     await away();
     const v = await conversation(LETTERS, 'Letters Kept');
     const [a, b] = v.msgs;
-    const UNPLAYED = 'A message written with a key whose holder plays no Character says only who it claims to be from.';
-    check(tag, a?.from === 'From Ada Quill' && a.bold && b?.from === 'Claims to be from Mara Fenn' && !b.bold, `unplayed hand: the owner's message proved, m1's reply a claim (${a?.from} | ${b?.from})`);
+    const UNPLAYED = 'A message written with a key that plays no Character stands as not confirmed.';
+    check(tag, a?.from === 'From Ada Quill' && a.bold && b?.from.startsWith('From Mara Fenn (not confirmed)') && !b.bold, `unplayed hand: the owner's message proved, m1's reply a claim (${a?.from} | ${b?.from})`);
     check(tag, a?.read === null && b?.read === 'Not yet by Ada Quill', `unplayed hand: m1's mark does not count, and Mara, whom nobody plays now, gets no "not yet" (${a?.read} | ${b?.read})`);
     check(tag, v.check === UNPLAYED && v.listCheck === UNPLAYED, `unplayed hand: the head says so (${v.check})`);
     await away();
     const c = await conversation(CONTRIB, 'Letters Shared');
-    const both = 'A message written with a key whose holder plays no Character you can see says only who it claims to be from. ' + NOT_EVERY_MARK;
+    const both = 'A message written with a key that plays no Character you can see stands as not confirmed. ' + NOT_EVERY_MARK;
     check(tag, c.check === both && c.listCheck === both, `unplayed hand, as a contributor: both lines, "you can see" in the first (${c.check})`);
     keel.members = 'full';
   }
@@ -563,7 +563,7 @@ async function leftRevoke(tag, page, keel, token, how) {
     }
     check(tag, membersCalls(LETTERS).length === n + 1, `/members ${mode}: the world drew, and /members was asked once (${membersCalls(LETTERS).length - n})`);
     check(tag, !keel.calls.slice(before).some((c) => c.path === '/api/v2/account/worlds'), `/members ${mode}: no rung read follows a failed list`);
-    check(tag, v.msgs.length === 2 && v.msgs.every((m) => m.from.startsWith('Claims to be from ') && !m.bold), `/members ${mode}: every sender a claim, none bold (${v.msgs.map((m) => m.from).join(' | ')})`);
+    check(tag, v.msgs.length === 2 && v.msgs.every((m) => /^From .* \(not confirmed\)/.test(m.from) && !m.bold), `/members ${mode}: every sender a claim, none bold (${v.msgs.map((m) => m.from).join(' | ')})`);
     check(tag, v.msgs.every((m) => m.read === null) && !v.text.includes('Read by') && !/not yet/i.test(v.text), `/members ${mode}: no read line (${v.msgs.map((m) => m.read).join(' | ')})`);
     check(tag, v.check === NO_LIST && v.listCheck === NO_LIST, `/members ${mode}: the check line says the list could not be read (${v.check})`);
     if (mode === 401) {

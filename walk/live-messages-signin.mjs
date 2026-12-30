@@ -192,7 +192,7 @@ const msgs = await page.evaluate(() =>
 );
 check(msgs.length === 2 && msgs[0].subject === 'Lens walk question' && msgs[1].subject === 'Re: Lens walk question', `both messages, in created order (${msgs.map((m) => m.subject).join(' | ')})`);
 check(msgs.length === 2 && msgs[0].from === 'From Lens walk Ada' && msgs[0].fromBold, `the first is proved from Ada, in bold (${msgs[0]?.from})`);
-check(msgs.length === 2 && msgs[1].from === 'Claims to be from Lens walk Mara, written with the key of Lens walk Ada' && !msgs[1].fromBold, `the reply claims Mara, written with Ada's key (${msgs[1]?.from})`);
+check(msgs.length === 2 && msgs[1].from === "Claims to be from Lens walk Mara, written by Lens walk Ada's key" && !msgs[1].fromBold, `the reply claims Mara, written with Ada's key (${msgs[1]?.from})`);
 check(msgs.length === 2 && msgs[0].to === 'To Lens walk Mara' && msgs[1].to === 'To Lens walk Ada', `the To lines name Mara, then Ada (${msgs.map((m) => m.to).join(' | ')})`);
 check(msgs.length === 2 && msgs[0].body === 'Are the lamps lit on the east road?' && msgs[1].body === 'Lit at dusk, as always.', 'each message shows its story');
 check(msgs.length === 2 && msgs[1].read === 'Read by Lens walk Ada', `Ada has read the reply (${msgs[1]?.read})`);
