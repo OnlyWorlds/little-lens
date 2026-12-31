@@ -1,11 +1,13 @@
 /**
  * An element: its sheet on the left (the fields in the schema's sections, links as chips that
  * open the element they name) and its neighbourhood on the right, one ring: what it links to
- * drawn solid, what links to it dashed, the twelve most linked of them named.
+ * drawn solid, what links to it dashed, the twelve most linked of them named; under it, by name and by
+ * the field that says so, all that links to it.
  */
 
 import { ELEMENT_SECTIONS, FIELD_SCHEMA, cardFields, fieldLabel, type ElementType, type WorldCalendar } from '@onlyworlds/sdk';
 import { idsIn, isKnownOfStub, neighbourhood, type Element, type WorldGraph } from '../lens/graph';
+import { linkedFrom } from '../lens/linked-from';
 import { h, svg, typeIcon, owMark, inkOf, singularWord } from './dom';
 import { drawnBlock, drawsField, type DrawLinks } from './markdown';
 
@@ -159,6 +161,31 @@ function radial(o: ElementViewOptions): SVGSVGElement {
   return s;
 }
 
+/** A group longer than this shows so many, and a press shows the rest. */
+export const NAMES_AT_FIRST = 12;
+
+/** All that links to it, by name, under the field that says so. */
+function linkedList(o: ElementViewOptions): HTMLElement | null {
+  const groups = linkedFrom(o.graph, o.element.id);
+  if (groups.length === 0) return null;
+  return h('div', { class: 'linked' }, ...groups.map((g) => {
+    const names = h('div', { class: 'chips' });
+    const show = (els: Element[]): HTMLElement[] => els.map((e) => chip(o.graph, e.id, o.hrefOf));
+    // One name behind a press would be a press for nothing.
+    const all = g.elements.length <= NAMES_AT_FIRST + 1;
+    names.append(...show(all ? g.elements : g.elements.slice(0, NAMES_AT_FIRST)));
+    if (!all) {
+      const more = h('button', { type: 'button', class: 'more', onclick: () => {
+        const rest = show(g.elements.slice(NAMES_AT_FIRST));
+        more.replaceWith(...rest);
+        rest[0].focus({ preventScroll: true });
+      } }, `Show all ${g.elements.length.toLocaleString('en')}`);
+      names.append(more);
+    }
+    return h('section', {}, h('h3', {}, `${g.words} · ${g.elements.length.toLocaleString('en')}`), names);
+  }));
+}
+
 export function elementView(o: ElementViewOptions): HTMLElement {
   const el = o.element;
   const { out, in: inn } = neighbourhood(o.graph, el.id);
@@ -189,6 +216,7 @@ export function elementView(o: ElementViewOptions): HTMLElement {
           h('h2', { class: 'cap' }, `What it links to · ${out.length}, and what links to it · ${inn.length}`),
           out.length + inn.length > 0 ? radial(o) : h('p', { class: 'empty' }, 'Nothing links to this element, and it links to nothing shown here.'),
           h('p', { class: 'key' }, 'Solid line: this element links to it · dashed line: it links to this element'),
+          linkedList(o),
         ]),
   );
   return h('div', { class: 'eview' }, left, right);

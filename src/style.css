@@ -175,6 +175,12 @@ a.dn:hover{text-decoration:underline}
 .r-self{stroke:#d6a548;stroke-width:3}
 .r-node:focus-visible circle{stroke:var(--accent);stroke-width:3}
 .key{color:var(--muted);font-size:12px;margin:6px 0 0}
+.linked section{margin-top:16px}
+.linked h3{margin:0 0 8px;font-size:15px;font-weight:600;overflow-wrap:anywhere}
+.linked .chip span{overflow-wrap:anywhere}
+.more{min-height:28px;padding:2px 12px;border:1px solid var(--line);border-radius:14px;background:none;color:var(--accent);font-size:14px;cursor:pointer}
+.more:hover{border-color:var(--accent)}
+@media (pointer:coarse){.linked .chips{gap:8px}.linked .chip,.more{min-height:36px}}
 
 @media (max-width:560px){
   .trow{flex-wrap:wrap}
