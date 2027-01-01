@@ -231,6 +231,9 @@ a.dn:hover{text-decoration:underline}
 .md h1{font-size:19px}
 .md h2{font-size:17px}
 .md ul,.md ol{padding-left:22px}
+/* What stands inside a list item: a list as close as the items are, any other block a little under the words above it */
+.md li>ul,.md li>ol{margin:0}
+.md li>p,.md li>pre,.md li>blockquote,.md li>.atlas-md-table{margin-top:6px}
 .md blockquote{padding-left:12px;border-left:3px solid var(--line);color:var(--muted)}
 .md code{font:13px/1.4 ui-monospace,Consolas,monospace;background:var(--surf2);border-radius:4px;padding:1px 4px}
 .md pre{white-space:pre;overflow-x:auto;background:var(--surf2);border-radius:6px;padding:8px 10px}
